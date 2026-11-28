@@ -66,4 +66,9 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Gotchas: display title size is capped by `var(--vh100)*.15` (laptop 768 high overflowed otherwise). Sheet/readout use `--plate` solid, no blur. Smoke tests now open the sheet before `#dbg-toggle`; timeouts raised to 90 s (SwiftShader is slow).
 - **User checkpoint**: open /trackin/lab.html → section `Âm thanh`, pick 1-3 per sound, press `Sao chép lựa chọn`, paste into INBOX with UI comments.
 
+## Hotfix (manager) · DONE
+- Camera flicker black: `gl/video-texture.ts` tracked texture size once for both ping-pong slots, so slot 1 was never allocated (texSubImage2D into an empty texture) -> every other camera frame drew black. Size is now tracked per slot. Regression test `tests/video-texture.test.ts` (fails on the old code).
+- `gl/video-pass.ts` now binds the default framebuffer and disables blending itself (fire may leave state behind when it sleeps).
+- UI showed Times: the CSS minifier folded `font-stretch:100%` into the `font` shorthand as `font:500 100% 16px/1.5 …`, which is invalid, so the whole declaration was dropped. Removed `font-stretch:100%` from html/body. Gotcha: never put a percentage font-stretch next to a `font` shorthand in the same rule.
+
 Next: P6

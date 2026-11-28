@@ -10,7 +10,9 @@ export function createVideoTexture(gl: WebGL2RenderingContext) {
     return t;
   });
   let writeSlot = 0;
-  let w = 0, h = 0;
+  // Size is tracked PER SLOT: each texture needs its own texImage2D allocation before
+  // texSubImage2D works. A shared size left slot 1 unallocated -> every other frame black.
+  const size = [[0, 0], [0, 0]];
 
   return {
     /** Uploads a video element or VideoFrame into the write slot; returns that slot index. */
@@ -18,8 +20,8 @@ export function createVideoTexture(gl: WebGL2RenderingContext) {
       const slot = writeSlot;
       gl.bindTexture(gl.TEXTURE_2D, tex[slot]);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      if (vw !== w || vh !== h) {
-        w = vw; h = vh;
+      if (size[slot][0] !== vw || size[slot][1] !== vh) {
+        size[slot][0] = vw; size[slot][1] = vh;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
       } else {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, video);

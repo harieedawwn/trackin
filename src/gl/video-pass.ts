@@ -23,6 +23,9 @@ export function createVideoPass(gl: WebGL2RenderingContext) {
   };
   const vao = gl.createVertexArray();
   return (tex: WebGLTexture, fit: CoverFit) => {
+    // The fire pipeline may leave an FBO bound or blending on when it goes to sleep.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
     gl.useProgram(prog);
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);

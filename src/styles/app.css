@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:var(--vh100,100%);background:var(--ink);color:var(--paper);
-  font:500 16px/1.5 'Archivo Variable',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-stretch:100%;
+  font:500 16px/1.5 'Archivo Variable',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%}
 #app{position:fixed;inset:0;height:var(--vh100,100%);overflow:hidden}
 canvas#gl,canvas#snap{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
