@@ -13,6 +13,7 @@ test('missing model shows the model error screen', async ({ page }) => {
 });
 
 test('run screen shows live stats with fake camera', async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto('/trackin/');
   await page.click('#btn-start');
   await expect(page.locator('#stats')).toContainText('Camera', { timeout: 30000 });
@@ -22,6 +23,7 @@ test('run screen shows live stats with fake camera', async ({ page }) => {
 });
 
 test('worker mode runs (or falls back with a reason); VideoFrames stay <= 3', async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto('/trackin/');
   await page.click('#btn-start');
   await expect(page.locator('#stats')).toContainText('Chế độ', { timeout: 60000 });
@@ -34,6 +36,7 @@ test('worker mode runs (or falls back with a reason); VideoFrames stay <= 3', as
   expect(Number(m![4])).toBeLessThanOrEqual(3);
   await expect(page.locator('#stats')).toContainText(/Suy luận [1-9]/, { timeout: 30000 });
   // debug panel opens and shows the hand placeholder, then a recording can be requested
+  await page.click('#btn-settings');
   await page.click('#dbg-toggle');
   await expect(page.locator('#debug')).toBeVisible();
   await expect(page.locator('#measures')).toContainText('Chưa thấy tay');

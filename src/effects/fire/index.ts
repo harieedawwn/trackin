@@ -15,6 +15,8 @@ type Parts = { sim: FireSim; bloom: ReturnType<typeof createBloom>; embers: Retu
 
 export function createFire(): Effect & {
   params: FireParams; caps: Caps | null; tier: Tier; setTier(t: TierName): void;
+  /** Estimated peak flame temperature in K (0 when nothing burns). */
+  readonly peakK: number;
   readonly simSize: readonly [number, number]; readonly dyeSize: readonly [number, number];
 } {
   let gl: WebGL2RenderingContext;
@@ -61,6 +63,12 @@ export function createFire(): Effect & {
     get caps() { return caps; },
     get tier() { return tier; },
     get awake() { return awake; },
+    get peakK() {
+      if (!awake) return 0;
+      let m = 0;
+      for (const e of emitters) m = Math.max(m, e.temp * e.life);
+      return m < 0.05 ? 0 : (K.ambient + m) * 1000;
+    },
     get simSize() { return parts ? parts.sim.sim : [0, 0] as const; },
     get dyeSize() { return parts ? parts.sim.dye : [0, 0] as const; },
     init(g: WebGL2RenderingContext, t: Tier) {

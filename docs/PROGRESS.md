@@ -54,4 +54,16 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Gotchas: pipeline hands are in CSS px, fire in canvas px (scale by canvas.width/clientWidth). Thresholds for flick/hold are guesses from the spec until real recordings exist: record in the debug panel and put JSON in tests/fixtures/.
 - **User checkpoint**: try on a phone, note feel (ignite too easy/hard, release too eager) in INBOX.
 
-Next: P5
+## P5 · Giao diện + âm thanh · DONE (core), two small items left
+- UI: Archivo variable (wdth) self-hosted, `styles/fonts.css`; `index.html` rebuilt: start screen (wordmark, `Lửa`/`trong tay`, 3-icon gesture strip, `Bật camera`, privacy line) over a live demo fire (`app/demo.ts`: auto flame at right third / above title on portrait, takes over on pointer, relights after 1.5 s idle; shares ONE GL context and fire via `app/stage.ts`).
+- Run HUD (`app/hud.ts`, `readout.ts`): settings/sound/camera-switch icon buttons (Lucide), pyrometer readout (smoothed peak K in blackbody colour, wdth 75→110 with openness, 9-tick scale, two hands → two compact rows), first-run gesture strip (fades after first ignite, returns after 6 s without a hand). `fx.peakK` = estimate from emitters (no GPU readback).
+- Settings sheet (`app/sheet.ts`): Âm thanh, Camera, Chất lượng, Hiện khung tay, Độ mượt, Gỡ lỗi (debug panel + stats now live inside it). Bottom sheet in portrait, side panel otherwise, focus trap, Esc, scrim. Persisted in `app/settings.ts`.
+- Errors (`app/errors.ts`): denied (+ per-OS how-to), none, busy, no WebGL2, in-app browser (copy link / open in browser via intent: on Android), model failed; demo mode reachable (`?demo` also opens it). Wake lock (`wakelock.ts`), audio/wake lock follow tab visibility. Circle reveal from the button with demo-frame snapshot fade (reduced motion: 150 ms crossfade).
+- Icons: `public/favicon.svg`, `favicon.ico`, `icons/` (192, 512, maskable, apple-touch 180) via `scripts/make-icons.mjs`; `manifest.webmanifest` linked (service worker is P6).
+- Audio (`src/audio/`): Web Audio synthesis per DESIGN.md#sound: brown-noise bed with lowpass by intensity, Poisson crackle + pops, ignite, release, UI tap; 3 variants each in `audio/params.ts`; unlock on first tap; muted/suspended when hidden. Lab `#audition` section (variants 1-3 per sound, `Sao chép lựa chọn`).
+- Checks: `npm run check:devices` 7/7 PASS on start screen, `?demo` run screen and with the sheet open. Contact sheets reviewed (sheet at 360 px: rows wrap, fixed after review). Error states screenshotted on one sheet. 35 unit + 5 Playwright pass; build OK.
+- Not done: (1) sound is untested by ear/in headless (no output device): user must audition; (2) camera-mode run screenshot not taken (screenshot budget), only e2e stats checks; check_devices not run on real camera mode.
+- Gotchas: display title size is capped by `var(--vh100)*.15` (laptop 768 high overflowed otherwise). Sheet/readout use `--plate` solid, no blur. Smoke tests now open the sheet before `#dbg-toggle`; timeouts raised to 90 s (SwiftShader is slow).
+- **User checkpoint**: open /trackin/lab.html → section `Âm thanh`, pick 1-3 per sound, press `Sao chép lựa chọn`, paste into INBOX with UI comments.
+
+Next: P6

@@ -8,3 +8,7 @@
 | CIE 1931 colour-matching multi-lobe fit (Wyman, Sloan, Shirley 2013, JCGT 2(2)) | published formula | n/a (algorithm) | src/effects/fire/blackbody.ts |
 | Lucide icons | lucide.dev | ISC | src/app/icons (from P5) |
 | Archivo font | @fontsource-variable/archivo | OFL-1.1 | src/styles (from P5) |
+
+- Archivo variable font via `@fontsource-variable/archivo` — SIL Open Font License 1.1 (self-hosted, bundled by Vite).
+- Lucide icons (sliders-horizontal, switch-camera, volume-2, volume-x, x) — ISC License, https://lucide.dev (inlined in `src/app/icons.ts`).
+- trackin brand mark and gesture drawings — original, drawn for this project.

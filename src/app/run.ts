@@ -1,7 +1,7 @@
 import { createCamera } from '../camera/camera';
 import { coverFit } from '../camera/cover-fit';
 import { createFrameSource } from '../camera/frame-source';
-import { createGL, resizeCanvas } from '../gl/context';
+import { resizeCanvas } from '../gl/context';
 import { createVideoTexture } from '../gl/video-texture';
 import { createVideoPass } from '../gl/video-pass';
 import { createSkeletonOverlay } from './skeleton-overlay';
@@ -11,11 +11,13 @@ import { createPipeline, type PipelineHand } from '../tracking/pipeline';
 import { createRecorder } from '../tracking/recorder';
 import { createDriver } from './tracking-driver';
 import { createDebugPanel } from './debug-panel';
-import { createFire } from '../effects/fire';
 import { createPinchGesture } from '../gestures/hub';
-import { pickStartTier, createGovernor, TIERS } from '../core/quality';
 import { FIRE_RUN } from './params';
 import { S } from './strings';
+import type { Stage } from './stage';
+import { settings } from './settings';
+import { audio } from '../audio';
+import type { GestureEvent } from '../effects/types';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -27,11 +29,14 @@ interface Synced { slot: number; hands: PipelineHand[]; t: number }
  * so landmarks of frame N are never drawn over video frame N+k (worker mode keeps the VideoFrame
  * until its result arrives, then uploads it). The next upload targets the other slot.
  */
-export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElement, onProgress: (f: number) => void) {
-  const g = createGL(canvas);
-  if (!g) throw Object.assign(new Error('webgl2'), { kind: 'nowebgl' });
-  const { gl } = g;
-  window.Boot?.watchCanvas(canvas);
+export interface RunHooks {
+  /** Per drawn frame: peak temperature (K, 0 = none), openness of the primary hand, hands burning, hands seen. */
+  frame(now: number, peakK: number, open: number, burning: number, seen: number): void;
+  onGesture(e: GestureEvent): void;
+}
+
+export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress: (f: number) => void, hooks: RunHooks) {
+  const { gl, canvas, fx, gov } = stage;
 
   const cam = createCamera(video);
   const vtex = createVideoTexture(gl);
@@ -43,16 +48,10 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
   let synced: Synced | null = null;
   let hands: EffectHand[] = [];
 
-  // Same event path as the lab pointer: gestures -> fx.onGesture.
-  const fx = createFire();
-  fx.init(gl, TIERS.medium);
-  const caps = fx.caps!;
-  const startTier = pickStartTier({ halfFloat: caps.halfFloat, mobile: window.Boot?.env.mobile ?? false,
-    screenShortPx: Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, FIRE_RUN.dprMax), maxTexture: caps.maxTexture });
-  fx.setTier(startTier);
-  const gov = createGovernor(startTier, (t) => fx.setTier(t));
-  const gesture = createPinchGesture((e) => fx.onGesture(e));
-  let lastNow = 0, showSkeleton = false;
+  // Same event path as the lab pointer: gestures -> fx.onGesture (+ audio + HUD).
+  const gesture = createPinchGesture((e) => { fx.onGesture(e); audio.onGesture(e); hooks.onGesture(e); });
+  pipeline.setPreset(settings.smoothPreset());
+  let lastNow = 0;
   let panel: ReturnType<typeof createDebugPanel> | null = null;
 
   const driver = createDriver(video, vtex, (slot, raw, t) => {
@@ -69,7 +68,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     }
   });
   await driver.init(onProgress); // throws -> model error screen
-  await cam.start();
+  await cam.start(settings.get().camera);
 
   const frames = createFrameSource(video, (mediaTimeMs) => { camFps.tick(); driver.frame(mediaTimeMs); });
 
@@ -79,11 +78,8 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     startRecord: () => recorder.start({ mode: driver.active, preset: pipeline.preset, ua: navigator.userAgent }),
     getRecording: () => (recorder.size ? recorder.toJSON() : null),
   });
-  const dbgBtn = $('dbg-toggle');
-  dbgBtn.textContent = S.debug.toggle;
-  dbgBtn.onclick = () => { $('debug').hidden = !$('debug').hidden; showSkeleton = !$('debug').hidden; };
 
-  let raf = 0, running = false;
+  let raf = 0, running = false, dead = false;
   const statsEl = document.getElementById('stats')!;
   let lastStats = 0;
 
@@ -106,7 +102,12 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
       fx.step(dt, { t: now, width: w, height: h, hands: eh });
       if (fx.awake) fx.render({ fbo: null, width: w, height: h, scene: { tex, fit } });
       else drawVideo(tex, fit);
-      if (showSkeleton) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr);
+      const dbg = gesture.debug();
+      const open = dbg.length ? Math.max(...dbg.map((d) => d.openness)) : 0;
+      const burning = dbg.filter((d) => d.state === 'burning' || d.state === 'igniting').length;
+      audio.level(fx.awake ? Math.min(1, fx.peakK / 2000) * (0.3 + 0.7 * open) : 0);
+      hooks.frame(now, fx.peakK, open, burning, synced.hands.length);
+      if (settings.get().skeleton) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr);
     }
     if (now - lastStats > 250) {
       lastStats = now;
@@ -115,7 +116,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
         `${s.camera} ${camFps.value.toFixed(0)} fps\n${s.tracking} ${trackFps.value.toFixed(0)} fps\n${s.render} ${renderFps.value.toFixed(0)} fps\n` +
         `${s.inference} ${driver.inferMs.toFixed(1)} ms\n${s.delegate} ${driver.delegate}\n${s.resolution} ${i.width}×${i.height}\n` +
         `${s.mode} ${driver.active}${driver.note ? ' (' + driver.note + ')' : ''}  ${s.lag} ${driver.lag.toFixed(1)}  ${s.frames} ${driver.live}/${driver.maxLive}`;
-      if (!$('debug').hidden) panel?.showMeasures(synced?.hands ?? [], gesture.debug());
+      if (!$('debug-wrap').hidden) panel?.showMeasures(synced?.hands ?? [], gesture.debug());
     }
   };
 
@@ -126,19 +127,25 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     raf = requestAnimationFrame(loop);
   }
   async function pause() {
-    running = false; lastNow = 0; gesture.reset();
+    running = false; lastNow = 0; gesture.reset(); audio.suspend();
     frames.stop();
     cancelAnimationFrame(raf);
     cam.stop();
   }
   const resumeAll = async () => { if (!cam.active) await cam.start(); resume(); };
 
-  window.Boot?.onPause(() => { void pause(); });
-  window.Boot?.onResume(() => { void resumeAll(); });
+  window.Boot?.onPause(() => { if (!dead) void pause(); });
+  window.Boot?.onResume(() => { if (!dead) void resumeAll(); });
   resume();
 
   return {
     canSwitch: cam.hasMultiple(),
+    get facing() { return cam.info.facing; },
     async switchCamera() { await cam.toggle(); synced = null; hands = []; gesture.reset(); pipeline.reset(); },
+    async setFacing(f: 'user' | 'environment') { if (cam.info.facing !== f) { await cam.start(f); synced = null; hands = []; gesture.reset(); pipeline.reset(); } },
+    setSmooth() { pipeline.setPreset(settings.smoothPreset()); },
+    /** Stops camera, inference and the loop (back to demo mode). Safe to call twice. */
+    async stop() { dead = true; running = false; frames.stop(); cancelAnimationFrame(raf); cam.stop(); gesture.reset(); audio.level(0); },
+    resumeLoop: () => { void resumeAll(); },
   };
 }

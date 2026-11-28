@@ -71,7 +71,7 @@ Done when:
 Model: Sonnet 5.5 · medium — pure state machine + tests; feel is tuned from user feedback in INBOX
 Deploy: yes · Screenshots: ≤3
 
-## P5 · Giao diện + âm thanh [TODO]
+## P5 · Giao diện + âm thanh [DONE]
 Read: docs/DESIGN.md (all), docs/spec/app.md#screens → #devices, tools/web-ui-kit/ui-kit.css (restyle, don't ship default theme)
 Do:
 - tokens.css from DESIGN.md; Archivo self-hosted (Vietnamese + latin subsets); strings.ts.

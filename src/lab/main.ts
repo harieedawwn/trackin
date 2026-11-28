@@ -13,6 +13,7 @@ import { createPlate } from './plate';
 import { createPointerHand } from './pointer';
 import { createPanel } from './panel';
 import { LAB } from './params';
+import { createAudition } from './audition';
 import type { GestureEvent } from '../effects/types';
 
 const app = document.getElementById('app')!;
@@ -58,6 +59,7 @@ function start(gl: WebGL2RenderingContext) {
   }, innerWidth >= LAB.wideSheetPx);
   document.getElementById('lab-hud')!.querySelector('.right')!.prepend(panel.toggle);
   app.append(document.getElementById('sheet')!);
+  createAudition(document.getElementById('sheet')!);
 
   async function toggleCamera() {
     if (cam.active) { frames.stop(); cam.stop(); slot = -1; panel.setCameraLabel(false); kick(); return; }
