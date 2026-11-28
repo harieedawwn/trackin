@@ -7,6 +7,7 @@
     "dev": "node scripts/copy-wasm.mjs && vite",
     "build": "node scripts/copy-wasm.mjs && tsc --noEmit && vite build",
     "test": "vitest run",
+    "test:pwa": "playwright test -c playwright.pwa.config.ts",
     "fetch-models": "node scripts/fetch-models.mjs",
     "check:devices": "node tools/web-ui-kit/check_devices.mjs"
   },

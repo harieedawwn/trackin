@@ -139,3 +139,8 @@ window.Boot?.onResume(() => {
 
 // `?demo` opens demo mode directly (pointer-driven fire + HUD): used by device checks and soak tests.
 if (stage && new URLSearchParams(location.search).has('demo')) enterDemo();
+
+// Offline support: the service worker is generated only by `vite build` (dist/sw.js), so it is skipped in dev.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  addEventListener('load', () => { navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {}); });
+}

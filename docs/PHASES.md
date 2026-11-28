@@ -113,7 +113,7 @@ Model: Sonnet 5.5 · high — tracking failed the user's test once; per model po
 Deploy: yes · Screenshots: ≤2
 **User checkpoint after P6**: on the phone open `Cài đặt → Gỡ lỗi`, wave the hand, press `Sao chép số đo` and `Ghi 5 giây`, paste both into INBOX with how it feels.
 
-## P7 · Hoàn thiện đa thiết bị + PWA [TODO]
+## P7 · Hoàn thiện đa thiết bị + PWA [PARTIAL: tier tuning, iOS, rotation, Lighthouse left]
 Read: docs/spec/app.md#devices → end, docs/spec/fire.md#quality-tiers, docs/INBOX.md
 Do:
 - Lock the user's sound picks; apply INBOX UI feedback.

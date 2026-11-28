@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { readFileSync } from 'node:fs';
+import { serviceWorker } from './scripts/sw-plugin';
 
 // Inlines tools/web-ui-kit/boot.js as the first script in <head> (required by the kit).
 function inlineBoot(): Plugin {
@@ -12,7 +13,7 @@ function inlineBoot(): Plugin {
 
 export default defineConfig({
   base: '/trackin/',
-  plugins: [inlineBoot()],
+  plugins: [inlineBoot(), serviceWorker()],
   build: {
     rollupOptions: { input: { main: 'index.html', lab: 'lab.html' } },
   },

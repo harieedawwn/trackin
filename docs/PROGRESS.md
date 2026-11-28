@@ -88,4 +88,14 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Gotchas: `OneEuroParams` gained fields and `filter(input, t, params, scale, out)` (scale before out); pinch openness filter uses scale 1. The jitter tests use base (non-tip) params; fingertips get minCutoff × 1.3, so tips cut slightly less (~55%). Worker results are dropped if they arrive after switching away from the worker. Debug slider ranges changed (beta 0–30 Hz per hand size/s).
 - **User checkpoint**: on the phone open `Cài đặt → Gỡ lỗi`, wave the hand, press `Sao chép số đo` and `Ghi 5 giây` → paste both into INBOX with how it feels (also try `Ưu tiên: Nét` and the three `Độ mượt` presets).
 
-Next: P7
+## P7 · Hoàn thiện đa thiết bị + PWA · PARTIAL (PWA, offline, soak, README done; tuning left)
+- Service worker: `scripts/sw-plugin.ts` (Vite plugin) writes `dist/sw.js` + `version.txt` after build; cache key = content hash of the build. Precache: shell, assets, icons, wasm, model (`vision_wasm_module_internal.wasm`, 14 MB, is cached lazily on first use). Cache-first with `ignoreSearch` so `?v=<build>`, `?demo` hit the cache; navigations fall back to cached index.html offline; old caches deleted on activate. Registered in `main.ts` only in production builds.
+- Tests: `npm run test:pwa` (`playwright.pwa.config.ts`, builds + `vite preview`): offline spec passes (second load offline, model + wasm served from cache, no page errors). Soak (`SOAK=1`, `tests/pwa/soak.spec.ts`) 5 min demo mode on prod build: JS heap 2.5 → 3.6 MB flat, no console/page errors.
+- check_devices on start screen and `?demo` run screen (preview build): 7/7 PASS. 154 unit pass; build OK.
+- README: Vietnamese user guide + supported browsers + offline note.
+- Not done: INBOX had no sound picks or UI feedback (nothing to lock/apply); start-tier heuristics per GPU, iOS half-float, rotation/resume, context-loss re-verification on real devices; VideoFrame/texture count soak in camera mode (headless fake camera only checks JS heap); Lighthouse run.
+- Gotchas: the soak must not run while rebuilding dist. `PW_CHROMIUM=/opt/pw-browsers/chromium` is needed here. Vite config imports `./scripts/sw-plugin` without extension (tsc forbids `.ts`), which prints a harmless warning; silence with `VITE_CONFIG_NATIVE_IGNORE_WARNING=true`. After deploy, a new build installs a new worker on the next load, and the page it controls updates on the visit after.
+- **User checkpoint**: open the deployed link once online, then airplane mode and reopen; report anything stale or tier/rotation oddities in INBOX.
+
+Next: P7b (device tuning from real-device INBOX) or backlog
+
