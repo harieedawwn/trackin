@@ -21,3 +21,15 @@ button.quiet{background:var(--plate);color:var(--paper);border:1px solid var(--l
 #hud button{pointer-events:auto;min-width:44px;min-height:44px;padding:0 var(--s-3)}
 #stats{margin:0;padding:var(--s-2) var(--s-3);background:var(--plate);border:1px solid var(--line);border-radius:var(--r-2);
   font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--paper);white-space:pre}
+#dbg-toggle{align-self:flex-start}
+#hud .col{display:flex;flex-direction:column;gap:var(--s-2);align-items:flex-start;max-width:min(320px,calc(100vw - 100px))}
+#debug{pointer-events:auto;display:flex;flex-direction:column;gap:var(--s-2);padding:var(--s-3);background:var(--plate);border:1px solid var(--line);border-radius:var(--r-2);
+  font-size:12px;max-height:calc(var(--vh100,100vh) - 220px);overflow:auto;width:100%}
+#debug[hidden]{display:none}
+#debug .row{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
+#debug label{display:grid;grid-template-columns:84px 1fr 44px;gap:var(--s-2);align-items:center}
+#debug button,#debug select{min-height:44px;font-size:13px;padding:0 var(--s-3)}
+#debug select{background:var(--plate);color:var(--paper);border:1px solid var(--line);border-radius:var(--r-2)}
+#debug button.on{outline:2px solid var(--ember)}
+#debug input[type=range]{width:100%;min-height:32px}
+#measures{margin:0;white-space:pre;font-variant-numeric:tabular-nums}

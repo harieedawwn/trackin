@@ -24,7 +24,7 @@ Done when:
 Model: Sonnet 5.5 · medium — spec is exact, mostly plumbing
 Deploy: yes (user tests tracking on a phone) · Screenshots: ≤2
 
-## P2 · Tracking dính: lọc, nhận dạng tay, worker, ghi dữ liệu [TODO]
+## P2 · Tracking dính: lọc, nhận dạng tay, worker, ghi dữ liệu [DONE]
 Read: docs/spec/tracking.md#smoothing → end, docs/spec/gesture.md#measures
 Do:
 - One Euro filter (screen + world), params.ts, 3 presets, live sliders in a debug panel.

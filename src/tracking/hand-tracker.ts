@@ -1,6 +1,7 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { TRACKING as P } from './params';
-import type { RawHand, Tracker } from './types';
+import { toRawHands } from './hand-convert';
+import type { Tracker } from './types';
 
 const base = import.meta.env.BASE_URL;
 
@@ -24,6 +25,9 @@ async function fetchWithProgress(url: string, onProgress?: (f: number) => void):
   onProgress?.(1);
   return out;
 }
+
+/** Fetches the model with progress. Exported for the worker-mode tracker. */
+export { fetchWithProgress };
 
 export function createHandTracker(): Tracker {
   let landmarker: HandLandmarker | null = null;
@@ -56,22 +60,7 @@ export function createHandTracker(): Tracker {
     },
     process(video, ts) {
       if (!landmarker) return [];
-      const r = landmarker.detectForVideo(video, ts);
-      const hands: RawHand[] = [];
-      for (let i = 0; i < r.landmarks.length; i++) {
-        const lm = new Float32Array(63);
-        const wl = new Float32Array(63);
-        r.landmarks[i].forEach((p, k) => { lm[k * 3] = p.x; lm[k * 3 + 1] = p.y; lm[k * 3 + 2] = p.z; });
-        r.worldLandmarks[i]?.forEach((p, k) => { wl[k * 3] = p.x; wl[k * 3 + 1] = p.y; wl[k * 3 + 2] = p.z; });
-        const cat = r.handedness[i]?.[0];
-        hands.push({
-          handedness: cat?.categoryName === 'Left' ? 'Left' : 'Right',
-          score: cat?.score ?? 0,
-          landmarks: lm,
-          world: wl,
-        });
-      }
-      return hands;
+      return toRawHands(landmarker.detectForVideo(video, ts));
     },
     dispose() { landmarker?.close(); landmarker = null; },
   };

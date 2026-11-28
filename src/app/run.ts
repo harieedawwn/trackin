@@ -1,22 +1,26 @@
 import { createCamera } from '../camera/camera';
-import { coverFit, mapPoint, type CoverFit } from '../camera/cover-fit';
+import { coverFit } from '../camera/cover-fit';
 import { createFrameSource } from '../camera/frame-source';
 import { createGL, resizeCanvas } from '../gl/context';
 import { createVideoTexture } from '../gl/video-texture';
 import { createVideoPass } from '../gl/video-pass';
 import { createSkeletonOverlay } from './skeleton-overlay';
 import { createRate } from '../core/stats';
-import { createMonotonic } from '../tracking/timestamp';
-import { trackers } from '../tracking/registry';
+import { createPipeline, type PipelineHand } from '../tracking/pipeline';
+import { createRecorder } from '../tracking/recorder';
+import { createDriver } from './tracking-driver';
+import { createDebugPanel } from './debug-panel';
 import { S } from './strings';
 
-interface Synced { slot: number; hands: Float32Array[]; fit: CoverFit; t: number }
+const $ = (id: string) => document.getElementById(id)!;
+
+interface Synced { slot: number; hands: PipelineHand[]; t: number }
 
 /**
- * Frame sync: the rVFC callback uploads camera frame N into a texture slot, runs inference
- * on that same frame, and stores {slot, hands} as ONE object. The rAF loop only ever draws
- * the latest stored pair, so landmarks of frame N are never drawn over video frame N+k.
- * The slot being written next is the other one, so the slot we draw is never overwritten mid-draw.
+ * Frame sync: the driver uploads camera frame N into a texture slot and delivers its landmarks
+ * together; the sink stores {slot, hands} as ONE object. The rAF loop only draws that stored pair,
+ * so landmarks of frame N are never drawn over video frame N+k (worker mode keeps the VideoFrame
+ * until its result arrives, then uploads it). The next upload targets the other slot.
  */
 export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElement, onProgress: (f: number) => void) {
   const g = createGL(canvas);
@@ -24,38 +28,42 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
   const { gl } = g;
   window.Boot?.watchCanvas(canvas);
 
-  const tracker = trackers.hand();
-  await tracker.init(onProgress); // throws -> model error screen
-
   const cam = createCamera(video);
-  await cam.start();
-
   const vtex = createVideoTexture(gl);
   const drawVideo = createVideoPass(gl);
   const drawSkeleton = createSkeletonOverlay(gl);
-  const mono = createMonotonic();
   const camFps = createRate(), trackFps = createRate(), renderFps = createRate();
-  let inferMs = 0;
+  const pipeline = createPipeline();
+  const recorder = createRecorder();
   let synced: Synced | null = null;
+  let panel: ReturnType<typeof createDebugPanel> | null = null;
 
-  const frames = createFrameSource(video, (mediaTimeMs) => {
-    camFps.tick();
-    const slot = vtex.upload(video);
-    const t0 = performance.now();
-    const raw = tracker.process(video, mono(mediaTimeMs));
-    inferMs = inferMs * 0.8 + (performance.now() - t0) * 0.2;
+  const driver = createDriver(video, vtex, (slot, raw, t) => {
     trackFps.tick();
-    const fit = coverFit(video.videoWidth, video.videoHeight, canvas.clientWidth, canvas.clientHeight, cam.mirror);
-    const hands = raw.map((h) => {
-      const out = new Float32Array(63);
-      for (let k = 0; k < 21; k++) {
-        const [x, y] = mapPoint(fit, h.landmarks[k * 3], h.landmarks[k * 3 + 1]);
-        out[k * 3] = x; out[k * 3 + 1] = y; out[k * 3 + 2] = h.landmarks[k * 3 + 2];
-      }
-      return out;
-    });
-    synced = { slot, hands, fit, t: mediaTimeMs };
+    const sw = canvas.clientWidth, sh = canvas.clientHeight;
+    const fit = coverFit(video.videoWidth, video.videoHeight, sw, sh, cam.mirror);
+    const out = pipeline.process(raw, fit, sw, sh, t);
+    synced = { slot, hands: out.hands, t };
+    if (recorder.active) {
+      const done = recorder.push(t, out.hands);
+      panel?.recordProgress(recorder.progress(t));
+      if (done) panel?.recordDone();
+    }
   });
+  await driver.init(onProgress); // throws -> model error screen
+  await cam.start();
+
+  const frames = createFrameSource(video, (mediaTimeMs) => { camFps.tick(); driver.frame(mediaTimeMs); });
+
+  panel = createDebugPanel($('debug'), {
+    setPreset: (p) => pipeline.setPreset(p),
+    setMode: (m) => { void driver.setMode(m); },
+    startRecord: () => recorder.start({ mode: driver.active, preset: pipeline.preset, ua: navigator.userAgent }),
+    getRecording: () => (recorder.size ? recorder.toJSON() : null),
+  });
+  const dbgBtn = $('dbg-toggle');
+  dbgBtn.textContent = S.debug.toggle;
+  dbgBtn.onclick = () => { $('debug').hidden = !$('debug').hidden; };
 
   let raf = 0, running = false;
   const statsEl = document.getElementById('stats')!;
@@ -71,14 +79,16 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
       // Re-fit each frame for rotation/resize; landmarks were mapped with the fit of their own frame.
       const fit = coverFit(video.videoWidth, video.videoHeight, canvas.clientWidth, canvas.clientHeight, cam.mirror);
       drawVideo(vtex.get(synced.slot), fit);
-      drawSkeleton(synced.hands, w, h, dpr);
+      drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr);
     }
     if (now - lastStats > 250) {
       lastStats = now;
       const i = cam.info, s = S.stats;
       statsEl.textContent =
         `${s.camera} ${camFps.value.toFixed(0)} fps\n${s.tracking} ${trackFps.value.toFixed(0)} fps\n${s.render} ${renderFps.value.toFixed(0)} fps\n` +
-        `${s.inference} ${inferMs.toFixed(1)} ms\n${s.delegate} ${tracker.delegate}\n${s.resolution} ${i.width}×${i.height}`;
+        `${s.inference} ${driver.inferMs.toFixed(1)} ms\n${s.delegate} ${driver.delegate}\n${s.resolution} ${i.width}×${i.height}\n` +
+        `${s.mode} ${driver.active}${driver.note ? ' (' + driver.note + ')' : ''}  ${s.lag} ${driver.lag.toFixed(1)}  ${s.frames} ${driver.live}/${driver.maxLive}`;
+      if (!$('debug').hidden) panel?.showMeasures(synced?.hands ?? []);
     }
   };
 
@@ -102,6 +112,6 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
 
   return {
     canSwitch: cam.hasMultiple(),
-    async switchCamera() { await cam.toggle(); synced = null; },
+    async switchCamera() { await cam.toggle(); synced = null; pipeline.reset(); },
   };
 }

@@ -36,7 +36,7 @@ Inference on the main thread competes with the fluid sim. Where supported (`Offs
 
 ## Smoothing
 - **One Euro filter** per landmark per axis on screen-px coords and on world coords, time from timestamps (not wall clock). `src/tracking/filters/one-euro.ts`, unit tested (step input, noise reduction, lag under fast motion).
-- Start params (screen px): `minCutoff 1.2`, `beta 0.02` (px units; tune), `dCutoff 1.0`. Fingertips (4, 8) may use a slightly higher minCutoff than the palm. All in `params.ts`, live-tunable in the debug panel, with 3 presets: `Mượt` / `Cân bằng` / `Nhạy`. Default `Cân bằng`.
+- Start params (screen px): `minCutoff 1.2`, `beta 0.02` (px units; tune) — P2 measured: beta 0.02 amplifies 2 px jitter, so `Cân bằng` ships with beta 0.008 (see params.ts), `dCutoff 1.0`. Fingertips (4, 8) may use a slightly higher minCutoff than the palm. All in `params.ts`, live-tunable in the debug panel, with 3 presets: `Mượt` / `Cân bằng` / `Nhạy`. Default `Cân bằng`.
 - Optional prediction: extrapolate filtered landmarks by `k × inferenceMs` using the filter's derivative, clamped. Off in sync mode; only for a future low-latency mode.
 
 ## Hand identity and loss

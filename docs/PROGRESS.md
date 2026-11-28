@@ -19,4 +19,13 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Left / not done: real-device check (phone) pending; rotation re-maps video via fresh fit but stored hands keep the old fit until the next inference frame; settings, start-screen art, worker mode, smoothing are P2+. Stats strings are in strings.ts but the debug panel is always on in this temp screen.
 - Gotchas: Vitest config must import `defineConfig` from `vitest/config`. MediaPipe logs a harmless NORM_RECT warning. Needs `@types/node` for vite.config.ts.
 
-Next: P2
+## P2 · Tracking dính: lọc, nhận dạng tay, worker, ghi dữ liệu · DONE
+- `src/tracking/filters/one-euro.ts` (multi-channel, timestamp-driven, exposes derivative). Presets `Mượt/Cân bằng/Nhạy` in `tracking/params.ts`; screen and world have separate params, fingertips (4, 8) get `tipBoost`×minCutoff. Beta for `Cân bằng` tuned down to 0.008 (0.02 failed the ≥70% RMS test with 2 px jitter).
+- `hand-id.ts` (greedy anchor matching + handedness tie-break, coasting 120 ms with decayed velocity, jump flag) and `pipeline.ts` (raw → cover-fit/mirror → ids → One Euro screen+world → `scalePx` + pinch measures; jump > 25% diag resets filters). `gestures/measures.ts` (handSize, gap, r, openness, dOpen/dt, anchor, segment 4→8); numbers in `gestures/params.ts`. No calibration yet (P4).
+- Worker mode: `tracking/hand-worker.ts` (module worker) + `app/tracking-driver.ts` (auto / main / worker, one frame in flight, kept VideoFrame uploaded only when its result arrives, live-frame counter asserted ≤3 in DEV, auto fallback on init failure or avg lag > 2 frames). Stats show mode, lag, live/max VideoFrames. Playwright: worker mode ACTIVE in Chromium with fake camera; max live frames 2.
+- Debug panel (button `Gỡ lỗi`): presets, live sliders, mode select, per-hand measures, `Ghi 5 giây` → `Tải về` / `Sao chép` (landmarks only, raw+filtered, JSON). `tests/synth.ts` synthetic hands.
+- Tests: 15 unit (One Euro noise/lag/step, identity crossing, coasting, jump reset, pipeline measures) + 3 Playwright all pass; `npm run build` OK.
+- Left: fixture replay helper not written (no real recordings yet; `tests/synth.ts` is the stand-in) → add when the first JSON lands in `tests/fixtures/`. Real-phone check of worker mode and One Euro feel pending. INBOX had no P1 phone notes.
+- Gotchas: tasks-vision cannot load its wasm loader in a module worker (`ModuleFactory not set`); worker fetches the loader text and `eval`s it before each create (`primeLoader`). `vtex.upload` now takes `(src, w, h)`. SwiftShader inference ~400–600 ms so fps numbers are meaningless; tests wait for `Suy luận > 0` instead.
+
+Next: P3
