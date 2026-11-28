@@ -1,6 +1,7 @@
 import { S } from './strings';
 import { SMOOTH_PRESETS, type SmoothPreset } from '../tracking/params';
 import type { Mode } from './tracking-driver';
+import type { HandDebug } from '../gestures/types';
 import type { PipelineHand } from '../tracking/pipeline';
 
 interface Hooks {
@@ -75,10 +76,11 @@ export function createDebugPanel(root: HTMLElement, hooks: Hooks) {
   return {
     recordDone() { rec.disabled = false; rec.textContent = D.record; dl.hidden = cp.hidden = false; },
     recordProgress(f: number) { if (rec.disabled) rec.textContent = `${D.recording} ${Math.round(f * 100)}%`; },
-    showMeasures(hands: PipelineHand[]) {
+    showMeasures(hands: PipelineHand[], g: HandDebug[] = []) {
       measures.textContent = hands.length ? hands.map((h) => {
         const m = h.pinch;
         return `${D.hand} #${h.id} ${h.handedness}${h.coasting ? ' (' + D.coasting + ')' : ''}\n` +
+          ` ${D.state} ${S.debug.states[g.find((x) => x.id === h.id)?.state as 'idle'] ?? '—'}  rFull ${(g.find((x) => x.id === h.id)?.rFull ?? 0).toFixed(2)}\n` +
           ` r ${m.r.toFixed(2)}  ${D.open} ${m.openness.toFixed(2)}  d/dt ${m.dOpen.toFixed(1)}\n` +
           ` gap ${(m.gap * 100).toFixed(1)}cm  size ${(m.handSize * 100).toFixed(1)}cm  px ${h.scalePx.toFixed(0)}`;
       }).join('\n') : D.noHand;

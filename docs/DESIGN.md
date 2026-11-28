@@ -68,3 +68,6 @@ UI feedback 140–200ms, scenes 380–600ms, exits faster than entrances. Presse
 
 ## Copy
 Short nouns/verbs, standard Vietnamese, no slang, no apologies. All strings in `src/app/strings.ts`.
+
+## Fire defaults (locked in P4)
+INBOX had no tuning feedback from the Fire Lab, so the P3 defaults in `src/effects/fire/params.ts` (preset `Lửa trại` values as shipped) are the locked defaults. Change them from user feedback in a later phase.

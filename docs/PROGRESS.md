@@ -44,4 +44,14 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Gotchas: `Pass.use()` resets texture units, call it before binding samplers each draw. Sleep timer runs in sim time (dt clamped to 1/30), so on slow software GL it takes ~15 s wall. Fake camera in headless sometimes yields black video textures (flaky, not seen with a visible video); real cameras unaffected as far as known. `gl.finish()` does not block in Chromium, do not use it for profiling. Screenshot dirs (`shots*/`) are gitignored.
 - **User checkpoint**: open /trackin/lab.html, tune, press `Sao chép thông số`, paste the JSON + comments into docs/INBOX.md. P4 locks them as defaults.
 
-Next: P4
+## P4 · Lửa theo tay · DONE
+- `src/gestures/pinch.ts` pure state machine (idle → igniting → burning → cooldown), per gesture.md: 2-frame confirm at rTouchOn, 200 ms birth, closing never extinguishes, release on openness ≥ 0.97 held 120 ms or openness ≥ 0.85 with dOpen/dt ≥ 4/s, fingers must close again to re-ignite. Calibration: decaying rolling max of r (10 s half-life) → `rFull` = clamp(0.92·max, 0.95, 1.6), default 1.25 until 2 s of data. Numbers in `gestures/params.ts` (`PINCH_SM`).
+- `gestures/hub.ts` (`createPinchGesture`): one machine per hand id → GestureEvents (`ignite/intensity/release/die`) + the `EffectHand[]` that feed the fire; release velocity from an 80 ms anchor trail; hand absent from the pipeline (after coasting) → `die`. `gestures/registry.ts` + `types.ts`.
+- `app/run.ts`: fire effect created, tier from caps + governor, scene = camera texture, `fx.render` when awake else plain video pass. Events go through `fx.onGesture`, the same path the lab pointer uses. Hand px converted CSS → canvas px. Skeleton overlay now only shows while the debug panel is open. Debug panel shows state, rFull, r, openness per hand.
+- Fire defaults: INBOX had no tuning, so P3 defaults kept (noted in DESIGN.md).
+- Tests: 35 unit (13 new: jitter no flicker, near/far same events, two hands, loss → die, flick, hold, calibration) + 5 Playwright pass; build OK.
+- Not done: finger obstacle capsules (optional stretch, skipped); real-hand check; screenshot pair of ramped transitions (no real hand in headless; ramps are in source.ts and lab-tested); `intensity` is emitted every frame while live (cheap, source eases it).
+- Gotchas: pipeline hands are in CSS px, fire in canvas px (scale by canvas.width/clientWidth). Thresholds for flick/hold are guesses from the spec until real recordings exist: record in the debug panel and put JSON in tests/fixtures/.
+- **User checkpoint**: try on a phone, note feel (ignite too easy/hard, release too eager) in INBOX.
+
+Next: P5

@@ -6,10 +6,15 @@ import { createVideoTexture } from '../gl/video-texture';
 import { createVideoPass } from '../gl/video-pass';
 import { createSkeletonOverlay } from './skeleton-overlay';
 import { createRate } from '../core/stats';
+import type { EffectHand } from '../effects/types';
 import { createPipeline, type PipelineHand } from '../tracking/pipeline';
 import { createRecorder } from '../tracking/recorder';
 import { createDriver } from './tracking-driver';
 import { createDebugPanel } from './debug-panel';
+import { createFire } from '../effects/fire';
+import { createPinchGesture } from '../gestures/hub';
+import { pickStartTier, createGovernor, TIERS } from '../core/quality';
+import { FIRE_RUN } from './params';
 import { S } from './strings';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -36,6 +41,18 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
   const pipeline = createPipeline();
   const recorder = createRecorder();
   let synced: Synced | null = null;
+  let hands: EffectHand[] = [];
+
+  // Same event path as the lab pointer: gestures -> fx.onGesture.
+  const fx = createFire();
+  fx.init(gl, TIERS.medium);
+  const caps = fx.caps!;
+  const startTier = pickStartTier({ halfFloat: caps.halfFloat, mobile: window.Boot?.env.mobile ?? false,
+    screenShortPx: Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, FIRE_RUN.dprMax), maxTexture: caps.maxTexture });
+  fx.setTier(startTier);
+  const gov = createGovernor(startTier, (t) => fx.setTier(t));
+  const gesture = createPinchGesture((e) => fx.onGesture(e));
+  let lastNow = 0, showSkeleton = false;
   let panel: ReturnType<typeof createDebugPanel> | null = null;
 
   const driver = createDriver(video, vtex, (slot, raw, t) => {
@@ -44,6 +61,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     const fit = coverFit(video.videoWidth, video.videoHeight, sw, sh, cam.mirror);
     const out = pipeline.process(raw, fit, sw, sh, t);
     synced = { slot, hands: out.hands, t };
+    hands = gesture.update(out.hands, t);
     if (recorder.active) {
       const done = recorder.push(t, out.hands);
       panel?.recordProgress(recorder.progress(t));
@@ -63,7 +81,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
   });
   const dbgBtn = $('dbg-toggle');
   dbgBtn.textContent = S.debug.toggle;
-  dbgBtn.onclick = () => { $('debug').hidden = !$('debug').hidden; };
+  dbgBtn.onclick = () => { $('debug').hidden = !$('debug').hidden; showSkeleton = !$('debug').hidden; };
 
   let raf = 0, running = false;
   const statsEl = document.getElementById('stats')!;
@@ -73,13 +91,22 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     if (!running) return;
     raf = requestAnimationFrame(loop);
     renderFps.tick();
-    const { w, h, dpr } = resizeCanvas(canvas);
+    const { w, h, dpr } = resizeCanvas(canvas, FIRE_RUN.dprMax);
     gl.viewport(0, 0, w, h);
+    const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 1 / 60;
+    if (lastNow && fx.awake) gov.frame(now - lastNow, now);
+    lastNow = now;
     if (synced) {
       // Re-fit each frame for rotation/resize; landmarks were mapped with the fit of their own frame.
       const fit = coverFit(video.videoWidth, video.videoHeight, canvas.clientWidth, canvas.clientHeight, cam.mirror);
-      drawVideo(vtex.get(synced.slot), fit);
-      drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr);
+      const tex = vtex.get(synced.slot);
+      // Hand coordinates are in CSS px of the display; the fire works in canvas px.
+      const k = w / canvas.clientWidth;
+      const eh = hands.map((x) => ({ id: x.id, scalePx: x.scalePx * k, seg: x.seg.map((v) => v * k) as EffectHand['seg'] }));
+      fx.step(dt, { t: now, width: w, height: h, hands: eh });
+      if (fx.awake) fx.render({ fbo: null, width: w, height: h, scene: { tex, fit } });
+      else drawVideo(tex, fit);
+      if (showSkeleton) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr);
     }
     if (now - lastStats > 250) {
       lastStats = now;
@@ -88,7 +115,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
         `${s.camera} ${camFps.value.toFixed(0)} fps\n${s.tracking} ${trackFps.value.toFixed(0)} fps\n${s.render} ${renderFps.value.toFixed(0)} fps\n` +
         `${s.inference} ${driver.inferMs.toFixed(1)} ms\n${s.delegate} ${driver.delegate}\n${s.resolution} ${i.width}×${i.height}\n` +
         `${s.mode} ${driver.active}${driver.note ? ' (' + driver.note + ')' : ''}  ${s.lag} ${driver.lag.toFixed(1)}  ${s.frames} ${driver.live}/${driver.maxLive}`;
-      if (!$('debug').hidden) panel?.showMeasures(synced?.hands ?? []);
+      if (!$('debug').hidden) panel?.showMeasures(synced?.hands ?? [], gesture.debug());
     }
   };
 
@@ -99,7 +126,7 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
     raf = requestAnimationFrame(loop);
   }
   async function pause() {
-    running = false;
+    running = false; lastNow = 0; gesture.reset();
     frames.stop();
     cancelAnimationFrame(raf);
     cam.stop();
@@ -112,6 +139,6 @@ export async function startRun(canvas: HTMLCanvasElement, video: HTMLVideoElemen
 
   return {
     canSwitch: cam.hasMultiple(),
-    async switchCamera() { await cam.toggle(); synced = null; pipeline.reset(); },
+    async switchCamera() { await cam.toggle(); synced = null; hands = []; gesture.reset(); pipeline.reset(); },
   };
 }

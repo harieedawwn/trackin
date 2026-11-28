@@ -14,7 +14,8 @@ export const S = {
     presets: { smooth: 'Mượt', balanced: 'Cân bằng', snappy: 'Nhạy' },
     minCutoff: 'Cắt thấp', beta: 'Beta', dCutoff: 'Cắt đạo hàm', tipBoost: 'Đầu ngón',
     record: 'Ghi 5 giây', recording: 'Đang ghi…', download: 'Tải về', copy: 'Sao chép', copied: 'Đã chép',
-    hand: 'Tay', noHand: 'Chưa thấy tay', open: 'Mở', coasting: 'giữ tạm',
+    hand: 'Tay', noHand: 'Chưa thấy tay', open: 'Mở', coasting: 'giữ tạm', state: 'Trạng thái',
+    states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ' },
   },
   stats: {
     camera: 'Camera', tracking: 'Tracking', render: 'Hiển thị', inference: 'Suy luận',

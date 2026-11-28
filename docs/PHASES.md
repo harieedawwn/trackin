@@ -56,7 +56,7 @@ Model: Opus 5.5 · medium — the only Opus phase: builds the shared fluid/rende
 Deploy: yes (user opens /trackin/lab.html on phone and desktop) · Screenshots: ≤4
 **User checkpoint after P3**: tune in the lab, paste the JSON + comments into docs/INBOX.md. Next phase locks them.
 
-## P4 · Lửa theo tay [TODO]
+## P4 · Lửa theo tay [DONE]
 Read: docs/spec/gesture.md (all), docs/spec/fire.md#sizing, docs/INBOX.md (fire feedback)
 Do:
 - Lock the user's chosen lab preset into `fire/params.ts`; note it in DESIGN.md.
