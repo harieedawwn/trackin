@@ -40,7 +40,7 @@ Done when:
 Model: Sonnet 5.5 · medium — spec is exact; worker mode has automatic fallback, so if it gets messy mark that part PARTIAL instead of guessing
 Deploy: yes · Screenshots: ≤2
 
-## P3 · Phòng thử lửa (Fire Lab) [TODO]
+## P3 · Phòng thử lửa (Fire Lab) [DONE]
 Read: docs/spec/fire.md (all), docs/DESIGN.md#bans (UI of the lab only)
 Do:
 - Fetch WebGL-Fluid-Simulation from GitHub, adapt its sim core into `src/effects/fire/fluid/` (credit it). Add combustion, temperature, soot, buoyancy, MacCormack advection.

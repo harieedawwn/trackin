@@ -23,11 +23,11 @@ Users are Vietnamese. All UI text is Vietnamese (`lang="vi"`). Code, comments an
 - `src/camera/` getUserMedia, switch front/back, mirror, frame source
 - `src/tracking/` tracker interface + registry, hand tracker, worker, One Euro filter, hand identity, coasting
 - `src/gestures/` gesture interface + registry; `pinch.ts`
-- `src/effects/` effect interface + registry; `fire/` (fluid sim, combustion, render, embers, light)
-- `src/gl/` context, capability detection, FBO/program helpers, video texture
+- `src/effects/` effect interface (`types.ts`) + registry; `fire/` (`fluid/` sim core, `combustion.ts`, `source.ts` gesture→emitters, `render.ts` emission + composite incl. haze and scene light, `bloom.ts`, `embers.ts`, `blackbody.ts`, `params.ts`)
+- `src/gl/` context, capability detection (`caps.ts`), FBO/program helpers (`targets.ts`, `pass.ts`), video texture
 - `src/audio/` fire sound, UI sound, audio unlock
 - `src/styles/tokens.css` design tokens from docs/DESIGN.md
-- `lab.html` + `src/lab/` Fire Lab (fire driven by pointer, live sliders)
+- `lab.html` + `src/lab/` Fire Lab (fire driven by pointer, live sliders, plate, `window.__lab` test hooks)
 - `tools/web-ui-kit/` boot.js, fit.js, ui-kit.css, check_devices.mjs (vendored, reuse them)
 
 ## Hard rules

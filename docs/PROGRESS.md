@@ -28,4 +28,20 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Left: fixture replay helper not written (no real recordings yet; `tests/synth.ts` is the stand-in) → add when the first JSON lands in `tests/fixtures/`. Real-phone check of worker mode and One Euro feel pending. INBOX had no P1 phone notes.
 - Gotchas: tasks-vision cannot load its wasm loader in a module worker (`ModuleFactory not set`); worker fetches the loader text and `eval`s it before each create (`primeLoader`). `vtex.upload` now takes `(src, w, h)`. SwiftShader inference ~400–600 ms so fps numbers are meaningless; tests wait for `Suy luận > 0` instead.
 
-Next: P3
+## P3 · Phòng thử lửa (Fire Lab) · DONE
+- Fire core in `src/effects/fire/`: `fluid/shaders.ts` + `fluid/sim.ts` (adapted from WebGL-Fluid-Simulation, GLSL ES 3.0, velocity in S/s where S = screen short side, open side/top borders, solid floor), MacCormack scalar advection (medium/high) with min/max clamp, semi-Lagrangian on low. `combustion.ts`: capsule injection with along-segment taper + noise flicker, fuel→heat/soot burn, Newtonian + T^4 cooling, buoyancy, soot weight, turbulence; vorticity confinement masked by heat.
+- Scalars RGBA16F: r fuel, g temperature *excess* over ambient (kK), b soot, a premix (blue base). Velocity RG16F at sim res.
+- Render: `blackbody.ts` (Planck x CIE 1931 multi-lobe fit -> linear sRGB LUT, unit-tested), emission ∝ (K/1800)^4, faint blue premix base, soot absorption, `bloom.ts` dual Kawase on emission only, `embers.ts` GPU MRT particles (spawn only where T > threshold, advected by sim velocity, velocity streaks, blackbody cooling, release burst), composite: heat haze (≤3 px @1080), scene light sampled from the widest bloom level at each flame with 1/(1+(d/R)^2) falloff, soot, ACES, screen blend, dither.
+- `source.ts`: ignite (200 ms birth ramp + blue flash) / intensity (eased, one-pole) / release (free emitter, mostly up, 0.4–0.9 S/s, fuel decays over relFuelLife, brightness bump, ember burst) / die (fade ramp). Never pops.
+- `effects/types.ts` (Effect, EffectFrame, GestureEvent, RenderTarget) + `effects/registry.ts`. P4 must map pipeline hands to `EffectHand {id, seg (4->8 px), scalePx}` and pinch states to GestureEvents.
+- `core/quality.ts`: tier table, `pickStartTier`, governor (p90 > 20 ms for 2 s -> down; < 11 ms for 8 s -> up; ≥ 10 s apart), unit-tested. Substeps (dt > 1/40) only on high tier.
+- Sleep: sim/embers/bloom stop 4.5 s (sim time) after the last injection; fields cleared; the lab rAF loop stops entirely when nothing burns and no camera.
+- Context loss: lab keeps params/tier/sources, `fx.init` rebuilds GPU state on `webglcontextrestored` (Playwright-tested).
+- `lab.html`: pointer (press = ignite, vertical drag = openness, flick up = release), sheet with 6 groups / 47 sliders, presets `Nến`/`Lửa trại`/`Đuốc`, `Sao chép thông số` (JSON: tier + params), tier switch (Tự động/Cao/Vừa/Thấp), fps · tier · sim size readout, `Dùng camera` / `Dùng nền tối`, procedural dark room plate. `window.__lab` hooks for tests.
+- Tests: 22 unit + 5 Playwright pass; build OK.
+- **Measured fps (headless Chromium, SwiftShader CPU rasteriser, 4 cores)**: medium 9 fps @400×700, low 14 fps @360×640. Breakdown: sim ≈ half, render ≈ half; an empty WebGL page runs 60 fps, so this is software GL cost, not a stall. The "≥ 50 fps headless" target cannot be met without a GPU in this container; real-device fps must be checked by the user (readout is in the lab).
+- Left: real phone/desktop check and tuning by the user (checkpoint below); peak-temperature readback for the readout (P5); P4 wiring.
+- Gotchas: `Pass.use()` resets texture units, call it before binding samplers each draw. Sleep timer runs in sim time (dt clamped to 1/30), so on slow software GL it takes ~15 s wall. Fake camera in headless sometimes yields black video textures (flaky, not seen with a visible video); real cameras unaffected as far as known. `gl.finish()` does not block in Chromium, do not use it for profiling. Screenshot dirs (`shots*/`) are gitignored.
+- **User checkpoint**: open /trackin/lab.html, tune, press `Sao chép thông số`, paste the JSON + comments into docs/INBOX.md. P4 locks them as defaults.
+
+Next: P4

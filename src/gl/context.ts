@@ -10,8 +10,8 @@ export function createGL(canvas: HTMLCanvasElement): GLInfo | null {
   };
 }
 
-export function resizeCanvas(canvas: HTMLCanvasElement): { w: number; h: number; dpr: number } {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+export function resizeCanvas(canvas: HTMLCanvasElement, maxDpr = 2): { w: number; h: number; dpr: number } {
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return { w, h, dpr };
