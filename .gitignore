@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/models/*.task
+public/mediapipe/
+test-results/
+playwright-report/
+shots*/
+.DS_Store
+.env*
