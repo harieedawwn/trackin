@@ -87,7 +87,33 @@ Model: Sonnet 5.5 · medium — tokens, layout and sound recipes are pre-written
 Deploy: yes · Screenshots: ≤4 (contact sheets count as one)
 **User checkpoint after P5**: open the audition section, pick sounds, write picks + UI comments in INBOX.
 
-## P6 · Hoàn thiện đa thiết bị + PWA [TODO]
+## P6 · Sửa tracking: nhanh, sát, không trễ [TODO]
+User report: tracking feels slow, delayed and offset from the fingers. Manager review found these causes (fix all of them; measure before and after):
+- **D1 Filter lag = the offset.** One Euro runs in screen px with a tiny `beta` (0.008/px) and `dCutoff 1 Hz`. When the hand moves, the cutoff stays near 1–2 Hz, so filtered landmarks trail the video frame by ~50–150 ms. Worse on phones: fewer px per movement → even lower cutoff. In sync mode this trailing is the only thing that can make fire slide off the fingers.
+- **D2 Worker mode halves the rate.** Only one frame in flight and the display advances only when a result returns, plus postMessage latency. `auto` prefers the worker without measuring.
+- **D3 No end-to-end latency numbers**, so nobody can see where time goes.
+- **D4 GPU contention.** Fluid sim and MediaPipe GPU delegate share the GPU; the quality governor only watches render time, not inference time.
+- **D5 Camera fps unchecked.** Many phones give 30 fps at 720p but 60 fps at lower sizes.
+Read: docs/spec/tracking.md (all), src/tracking/*, src/app/tracking-driver.ts, src/app/run.ts, src/camera/*, src/core/quality.ts
+Do:
+1. **Measure first** (debug panel, `Gỡ lỗi`): rolling p50/p95 of: camera fps, upload ms, inference ms, pipeline ms, render ms, and **display age** = time from capture (`rVFC meta.captureTime`, else `meta.expectedDisplayTime`/`now` approximation, say which) to the frame being drawn. Draw raw landmarks (small dots) and filtered landmarks (skeleton) together; show **trail error** = mean raw↔filtered distance in hand-size units. `?bench` logs one JSON line per second to the console, and the panel gets `Sao chép số đo`.
+2. **Filter rewrite (D1)**: make it resolution-independent: speed measured in hand sizes per second (`|dx| / scalePx`), so the same params work on a 390 px phone and a 1920 px desktop. Raise `dCutoff` so motion onset is detected within ~1 frame. Add **lag compensation**: output = filtered + derivative × estimated filter delay (τ = 1/(2π·cutoff)), clamped to avoid overshoot. Retune the 3 presets to: still hand jitter reduced ≥ 60% RMS; at 3 hand-sizes/s, lag ≤ 8 ms. World-coordinate filter gets the same treatment (pinch measures use it).
+3. **Driver (D2)**: `auto` = benchmark main vs worker ~1.5 s each after the camera starts, pick the lower p50 display age that still keeps tracking fps ≥ 90% of camera fps; remember the choice per device (safe storage), re-benchmark on camera change. Worker mode allows 2 frames in flight (still ≤ 3 live VideoFrames). Default/fallback: main.
+4. **Camera (D5)**: read `track.getCapabilities()`; prefer 60 fps at the largest height ≤ 720 that supports it, else 30 fps at 720p. Debug setting `Ưu tiên: Mượt / Nét`. Show the chosen mode in stats.
+5. **GPU contention (D4)**: governor also steps the fire tier down while the fire is awake if inference p90 > 1.5× its no-fire baseline for 1 s; steps back up by the existing rules.
+6. **Mapping check**: unit test that a landmark at normalized (u,v) maps to the exact screen px where the video shader samples (u,v), for portrait/landscape, mirror on/off, DPR 1/2/3, and in worker mode (VideoFrame displayWidth vs videoWidth).
+7. Fire source must use the filtered + compensated tips 4→8 of the same frame; no extra smoothing inside the fire source beyond intensity easing.
+8. Update docs/spec/tracking.md#smoothing with the new units and params.
+Done when:
+- [ ] New unit tests: lag ≤ 8 ms at 3 hand-sizes/s and ≥ 60% jitter reduction, giving the same results at 390×844 and 1920×1080 (resolution independence); lag-compensation no overshoot > 2% hand size on a step stop.
+- [ ] Mapping tests pass for all listed cases.
+- [ ] Headless fake-camera run shows the benchmark choosing a mode and the latency numbers in the panel (1 screenshot).
+- [ ] PROGRESS lists before/after numbers measured headless and exactly what the user should test on the phone.
+Model: Sonnet 5.5 · high — tracking failed the user's test once; per model policy raise effort one step before considering Opus
+Deploy: yes · Screenshots: ≤2
+**User checkpoint after P6**: on the phone open `Cài đặt → Gỡ lỗi`, wave the hand, press `Sao chép số đo` and `Ghi 5 giây`, paste both into INBOX with how it feels.
+
+## P7 · Hoàn thiện đa thiết bị + PWA [TODO]
 Read: docs/spec/app.md#devices → end, docs/spec/fire.md#quality-tiers, docs/INBOX.md
 Do:
 - Lock the user's sound picks; apply INBOX UI feedback.

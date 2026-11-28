@@ -71,4 +71,7 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - `gl/video-pass.ts` now binds the default framebuffer and disables blending itself (fire may leave state behind when it sleeps).
 - UI showed Times: the CSS minifier folded `font-stretch:100%` into the `font` shorthand as `font:500 100% 16px/1.5 …`, which is invalid, so the whole declaration was dropped. Removed `font-stretch:100%` from html/body. Gotcha: never put a percentage font-stretch next to a `font` shorthand in the same rule.
 
+## Manager review · tracking complaint
+- User: tracking slow, delayed, offset. Root causes D1–D5 written into the new P6 block. Old P6 (devices + PWA) is now P7.
+
 Next: P6
