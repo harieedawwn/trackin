@@ -4,7 +4,7 @@ One phase per session. Read only your block and the sections it lists. Statuses:
 
 Model policy: Sonnet 5.5 · medium by default. Opus only for a phase that builds a brand-new rendering core (P3). Future effects reuse `fire/fluid`, embers, bloom and the gesture registry, so they are Sonnet phases. If a phase fails twice on the same thing: raise effort one step on the same model, then fix the spec, before considering Opus.
 
-## P1 · Nền móng: camera + tracking đồng bộ khung hình [TODO]
+## P1 · Nền móng: camera + tracking đồng bộ khung hình [DONE]
 Read: CLAUDE.md, docs/spec/tracking.md (all), docs/spec/app.md#deploy, tools/web-ui-kit/ (skim boot.js API)
 Do:
 - Scaffold Vite + TS strict, Vitest, Playwright (chromium only). `base: '/trackin/'`. Pages: `index.html`, `lab.html` (lab can be an empty shell for now).
