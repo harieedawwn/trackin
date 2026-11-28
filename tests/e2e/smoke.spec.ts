@@ -42,3 +42,30 @@ test('worker mode runs (or falls back with a reason); VideoFrames stay <= 3', as
   await expect(page.locator('#measures')).toContainText('Chưa thấy tay');
   await page.screenshot({ path: 'test-results/debug-panel.png' });
 });
+
+test('auto mode benchmarks main vs worker and the panel shows latency numbers', async ({ page }) => {
+  test.setTimeout(180000);
+  const logs: string[] = [];
+  page.on('console', (m) => { if (m.text().startsWith('{"t"')) logs.push(m.text()); });
+  await page.goto('/trackin/?bench');
+  await page.click('#btn-start');
+  await page.click('#btn-settings');
+  await page.click('#dbg-toggle');
+  await expect(page.locator('#stats')).toContainText(/Đo chế độ (main|worker) \(main/, { timeout: 150000 });
+  await expect(page.locator('#stats')).toContainText(/age +[0-9]/, { timeout: 30000 });
+  const txt = (await page.locator('#stats').textContent()) ?? '';
+  console.log(txt);
+  expect(txt).toMatch(/upload .* infer .* pipe .* render .* age .* trail/s);
+  await page.screenshot({ path: 'test-results/bench-panel.png' });
+  // ?bench prints one JSON line per second
+  expect(logs.length).toBeGreaterThan(0);
+  const j = JSON.parse(logs[logs.length - 1]);
+  expect(j.ms.displayAge.p50).toBeGreaterThan(0);
+  expect(['capture', 'receive', 'callback']).toContain(j.displayAgeFrom);
+  // copy numbers button
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('text=Sao chép số đo');
+  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(copied.fps).toBeTruthy();
+  expect(copied.camera.width).toBeGreaterThan(0);
+});

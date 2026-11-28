@@ -18,6 +18,8 @@ export const QUALITY = {
   upMs: 11, upHoldMs: 8000,
   minGapMs: 10000,
   windowFrames: 60,
+  /** Fire awake and inference p90 above this multiple of its no-fire median for inferHoldMs -> step down (GPU contention). */
+  inferRatio: 1.5, inferHoldMs: 1000, inferWindow: 60, inferMinSamples: 20, baseWindow: 90,
 };
 
 export interface StartHints { halfFloat: boolean; mobile: boolean; screenShortPx: number; maxTexture: number }
@@ -34,21 +36,44 @@ export function p90(xs: number[]): number {
   return s[Math.min(s.length - 1, Math.floor(s.length * 0.9))];
 }
 
+export function p50(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}
+
 /** Feed render frame times; steps the tier down after sustained slow frames, up after sustained fast ones. */
 export function createGovernor(start: TierName, onChange: (t: TierName) => void, q = QUALITY) {
   let tier = start;
   const win: number[] = [];
   let slowSince = -1, fastSince = -1, lastChange = -Infinity;
   let enabled = true;
+  const inf: number[] = [], base: number[] = [];
+  let infSlowSince = -1;
   function set(t: TierName, now: number) {
     if (t === tier) return;
-    tier = t; lastChange = now; slowSince = fastSince = -1; win.length = 0;
+    tier = t; lastChange = now; slowSince = fastSince = infSlowSince = -1; win.length = 0; inf.length = 0;
     onChange(t);
   }
   return {
     get tier() { return tier; },
     get enabled() { return enabled; },
     set enabled(v: boolean) { enabled = v; slowSince = fastSince = -1; win.length = 0; },
+    /** Inference time per result. Without fire it builds the baseline; with fire awake a p90 above ratio x baseline steps the tier down. */
+    inference(ms: number, fireAwake: boolean, now: number) {
+      if (!enabled) return;
+      if (!fireAwake) {
+        base.push(ms); if (base.length > q.baseWindow) base.shift();
+        inf.length = 0; infSlowSince = -1;
+        return;
+      }
+      inf.push(ms); if (inf.length > q.inferWindow) inf.shift();
+      if (base.length < q.inferMinSamples || inf.length < q.inferMinSamples) return;
+      const b = p50(base);
+      infSlowSince = p90(inf) > q.inferRatio * b ? (infSlowSince < 0 ? now : infSlowSince) : -1;
+      const i = ORDER.indexOf(tier);
+      if (infSlowSince >= 0 && now - infSlowSince >= q.inferHoldMs && now - lastChange >= q.minGapMs && i > 0) set(ORDER[i - 1], now);
+    },
     /** Forces a tier (manual switch). */
     force(t: TierName, now: number) { set(t, now); },
     frame(frameMs: number, now: number) {

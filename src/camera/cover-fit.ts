@@ -32,3 +32,15 @@ export function unmapPoint(f: CoverFit, px: number, py: number): [number, number
   const x = (px - f.ox) / f.dw;
   return [f.mirror ? 1 - x : x, (py - f.oy) / f.dh];
 }
+
+/** CPU twin of the video fragment shader (gl/video-pass.ts): screen px (y-down, CSS or canvas px of a w x h screen) -> video uv. */
+export function shaderUV(f: CoverFit, sx: number, sy: number, w: number, h: number): [number, number] {
+  const u = f.uvScale[0] * (sx / w) + f.uvOffset[0];
+  const v = f.uvScale[1] * (sy / h) + f.uvOffset[1];
+  return [f.mirror ? 1 - u : u, v];
+}
+
+/** Pixel size of a decoded frame: VideoFrame.displayWidth/Height (worker mode) or the element's videoWidth/Height. */
+export function frameSize(src: { displayWidth?: number; displayHeight?: number; videoWidth?: number; videoHeight?: number }): [number, number] {
+  return [src.displayWidth ?? src.videoWidth ?? 0, src.displayHeight ?? src.videoHeight ?? 0];
+}

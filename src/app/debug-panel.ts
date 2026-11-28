@@ -1,6 +1,7 @@
 import { S } from './strings';
 import { SMOOTH_PRESETS, type SmoothPreset } from '../tracking/params';
 import type { Mode } from './tracking-driver';
+import type { CamPref } from '../camera/plan';
 import type { HandDebug } from '../gestures/types';
 import type { PipelineHand } from '../tracking/pipeline';
 
@@ -9,6 +10,9 @@ interface Hooks {
   setMode(m: Mode): void;
   startRecord(): void;
   getRecording(): string | null;
+  getMetrics(): string;
+  getCamPref(): CamPref;
+  setCamPref(p: CamPref): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -37,10 +41,14 @@ export function createDebugPanel(root: HTMLElement, hooks: Hooks) {
     return b;
   });
 
+  // All filter numbers are in hand sizes per second, so the sliders mean the same on every screen.
+  const both = (f: (q: SmoothPreset['screen']) => void) => { f(cur.screen); f(cur.world); };
   const defs: { label: string; get(): number; set(v: number): void; min: number; max: number; step: number }[] = [
-    { label: D.minCutoff, get: () => cur.screen.minCutoff, set: (v) => { cur.screen.minCutoff = v; cur.world.minCutoff = v; }, min: 0.1, max: 6, step: 0.1 },
-    { label: D.beta, get: () => cur.screen.beta, set: (v) => { cur.screen.beta = v; cur.world.beta = v * 200; }, min: 0, max: 0.1, step: 0.001 },
-    { label: D.dCutoff, get: () => cur.screen.dCutoff, set: (v) => { cur.screen.dCutoff = v; cur.world.dCutoff = v; }, min: 0.2, max: 4, step: 0.1 },
+    { label: D.minCutoff, get: () => cur.screen.minCutoff, set: (v) => both((q) => { q.minCutoff = v; }), min: 0.1, max: 6, step: 0.1 },
+    { label: D.beta, get: () => cur.screen.beta, set: (v) => both((q) => { q.beta = v; }), min: 0, max: 30, step: 0.5 },
+    { label: D.dCutoff, get: () => cur.screen.dCutoff, set: (v) => both((q) => { q.dCutoff = v; }), min: 1, max: 30, step: 1 },
+    { label: D.speedFloor, get: () => cur.screen.speedFloor ?? 0, set: (v) => both((q) => { q.speedFloor = v; }), min: 0, max: 3, step: 0.1 },
+    { label: D.comp, get: () => cur.screen.comp ?? 0, set: (v) => both((q) => { q.comp = v; }), min: 0, max: 1, step: 0.1 },
     { label: D.tipBoost, get: () => cur.tipBoost, set: (v) => { cur.tipBoost = v; }, min: 1, max: 3, step: 0.1 },
   ];
   const sliders = defs.map((d) => {
@@ -69,9 +77,17 @@ export function createDebugPanel(root: HTMLElement, hooks: Hooks) {
     const json = hooks.getRecording(); if (!json) return;
     try { await navigator.clipboard.writeText(json); cp.textContent = D.copied; setTimeout(() => { cp.textContent = D.copy; }, 1500); } catch { /* clipboard blocked */ }
   };
+  const prefSel = el('select', { ariaLabel: D.camPref });
+  (['smooth', 'sharp'] as CamPref[]).forEach((p) => prefSel.append(el('option', { value: p, textContent: `${D.camPref}: ${D.camPrefs[p]}` })));
+  prefSel.value = hooks.getCamPref();
+  prefSel.onchange = () => hooks.setCamPref(prefSel.value as CamPref);
+  const cm = el('button', { type: 'button', className: 'quiet', textContent: D.copyMetrics });
+  cm.onclick = async () => {
+    try { await navigator.clipboard.writeText(hooks.getMetrics()); cm.textContent = D.copied; setTimeout(() => { cm.textContent = D.copyMetrics; }, 1500); } catch { /* clipboard blocked */ }
+  };
   const measures = el('pre', { id: 'measures' });
   root.prepend(presetRow);
-  root.append(el('div', { className: 'row' }, modeSel), el('div', { className: 'row' }, rec, dl, cp), measures);
+  root.append(el('div', { className: 'row' }, modeSel, prefSel), el('div', { className: 'row' }, cm, rec, dl, cp), measures);
 
   return {
     recordDone() { rec.disabled = false; rec.textContent = D.record; dl.hidden = cp.hidden = false; },

@@ -34,10 +34,12 @@ ctx.onmessage = async (e: MessageEvent) => {
   } else if (m.type === 'frame') {
     const frame = m.frame as VideoFrame;
     let hands: ReturnType<typeof toRawHands> = [];
+    const t0 = performance.now();
     try { if (lm) hands = toRawHands(lm.detectForVideo(frame as unknown as ImageBitmap, m.ts)); } catch { /* drop frame */ }
-    frame.close();
-    const buffers = hands.flatMap((h) => [h.landmarks.buffer, h.world.buffer]);
-    ctx.postMessage({ type: 'result', ts: m.ts, seq: m.seq, hands }, buffers);
+    const ms = performance.now() - t0;
+    // The VideoFrame goes back with its result: main displays exactly this frame, and only one frame per job stays alive.
+    const buffers = [frame as unknown as Transferable, ...hands.flatMap((h) => [h.landmarks.buffer, h.world.buffer])];
+    ctx.postMessage({ type: 'result', ts: m.ts, seq: m.seq, hands, ms, frame }, buffers);
   } else if (m.type === 'close') {
     lm?.close(); lm = null; ctx.close();
   }

@@ -87,7 +87,7 @@ Model: Sonnet 5.5 · medium — tokens, layout and sound recipes are pre-written
 Deploy: yes · Screenshots: ≤4 (contact sheets count as one)
 **User checkpoint after P5**: open the audition section, pick sounds, write picks + UI comments in INBOX.
 
-## P6 · Sửa tracking: nhanh, sát, không trễ [TODO]
+## P6 · Sửa tracking: nhanh, sát, không trễ [DONE]
 User report: tracking feels slow, delayed and offset from the fingers. Manager review found these causes (fix all of them; measure before and after):
 - **D1 Filter lag = the offset.** One Euro runs in screen px with a tiny `beta` (0.008/px) and `dCutoff 1 Hz`. When the hand moves, the cutoff stays near 1–2 Hz, so filtered landmarks trail the video frame by ~50–150 ms. Worse on phones: fewer px per movement → even lower cutoff. In sync mode this trailing is the only thing that can make fire slide off the fingers.
 - **D2 Worker mode halves the rate.** Only one frame in flight and the display advances only when a result returns, plus postMessage latency. `auto` prefers the worker without measuring.

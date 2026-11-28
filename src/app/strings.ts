@@ -41,7 +41,8 @@ export const S = {
   debug: {
     toggle: 'Gỡ lỗi', mode: 'Chế độ suy luận', modes: { auto: 'Tự động', main: 'Luồng chính', worker: 'Worker' },
     presets: { smooth: 'Mượt', balanced: 'Cân bằng', snappy: 'Nhạy' },
-    minCutoff: 'Cắt thấp', beta: 'Beta', dCutoff: 'Cắt đạo hàm', tipBoost: 'Đầu ngón',
+    minCutoff: 'Cắt thấp (Hz)', beta: 'Beta (Hz/cỡ tay/s)', dCutoff: 'Cắt đạo hàm (Hz)', tipBoost: 'Đầu ngón', speedFloor: 'Ngưỡng nhiễu', comp: 'Bù trễ',
+    camPref: 'Ưu tiên', camPrefs: { smooth: 'Mượt', sharp: 'Nét' }, copyMetrics: 'Sao chép số đo',
     record: 'Ghi 5 giây', recording: 'Đang ghi…', download: 'Tải về', copy: 'Sao chép', copied: 'Đã chép',
     hand: 'Tay', noHand: 'Chưa thấy tay', open: 'Mở', coasting: 'giữ tạm', state: 'Trạng thái',
     states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ' },
@@ -49,6 +50,7 @@ export const S = {
   stats: {
     camera: 'Camera', tracking: 'Tracking', render: 'Hiển thị', inference: 'Suy luận',
     delegate: 'Delegate', resolution: 'Độ phân giải', mode: 'Chế độ', lag: 'Trễ', frames: 'Khung giữ',
+    bench: 'Đo chế độ', smooth: 'mượt', sharp: 'nét',
   },
   lab: {
     params: 'Thông số', close: 'Đóng', copy: 'Sao chép thông số', copied: 'Đã sao chép', copyFail: 'Không sao chép được',

@@ -4,10 +4,10 @@ import { SMOOTH_PRESETS } from '../tracking/params';
 
 export type QualityPick = 'auto' | 'high' | 'medium' | 'low';
 export type SmoothName = keyof typeof SMOOTH_PRESETS;
-export interface Settings { sound: boolean; camera: 'user' | 'environment'; quality: QualityPick; skeleton: boolean; smooth: SmoothName; seenStrip: boolean }
+export interface Settings { sound: boolean; camera: 'user' | 'environment'; quality: QualityPick; skeleton: boolean; smooth: SmoothName; seenStrip: boolean; camPref: 'smooth' | 'sharp' }
 
 const KEY = 'trackin.settings';
-const DEF: Settings = { sound: true, camera: 'user', quality: 'auto', skeleton: false, smooth: 'balanced', seenStrip: false };
+const DEF: Settings = { sound: true, camera: 'user', quality: 'auto', skeleton: false, smooth: 'balanced', seenStrip: false, camPref: 'smooth' };
 const listeners = new Set<(s: Settings, k: keyof Settings) => void>();
 let cur: Settings = { ...DEF, ...(window.Boot?.store.get<Partial<Settings>>(KEY, {}) ?? {}) };
 

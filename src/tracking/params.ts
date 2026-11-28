@@ -1,3 +1,4 @@
+import type { OneEuroParams } from './filters/one-euro';
 // Tunable tracking numbers.
 export const TRACKING = {
   numHands: 2,
@@ -9,17 +10,23 @@ export const TRACKING = {
   maxVideoFrames: 3,
 };
 
-/** Smoothing presets. Screen coords are px, world coords are metres, so beta differs. */
+/**
+ * Smoothing presets. All speeds are in hand sizes per second (hand size = wrist -> middle MCP), so the
+ * same numbers work on any screen resolution and for the metric world coordinates.
+ * cutoff = minCutoff + beta * max(0, speed - speedFloor); output leads by derivative x filter delay (gated by speed).
+ */
 export interface SmoothPreset {
-  screen: { minCutoff: number; beta: number; dCutoff: number };
-  world: { minCutoff: number; beta: number; dCutoff: number };
+  screen: OneEuroParams;
+  world: OneEuroParams;
   /** Multiplier on minCutoff for fingertips (landmarks 4 and 8). */
   tipBoost: number;
 }
+const P = (minCutoff: number, beta: number, dCutoff: number, speedFloor: number, compLow: number, compHigh: number, comp = 1): OneEuroParams =>
+  ({ minCutoff, beta, dCutoff, speedFloor, compLow, compHigh, comp });
 export const SMOOTH_PRESETS: Record<'smooth' | 'balanced' | 'snappy', SmoothPreset> = {
-  smooth: { screen: { minCutoff: 0.7, beta: 0.004, dCutoff: 1 }, world: { minCutoff: 0.7, beta: 2, dCutoff: 1 }, tipBoost: 1.2 },
-  balanced: { screen: { minCutoff: 1.2, beta: 0.008, dCutoff: 1 }, world: { minCutoff: 1.2, beta: 4, dCutoff: 1 }, tipBoost: 1.3 },
-  snappy: { screen: { minCutoff: 2.4, beta: 0.02, dCutoff: 1.2 }, world: { minCutoff: 2.4, beta: 8, dCutoff: 1.2 }, tipBoost: 1.3 },
+  smooth: { screen: P(0.8, 4, 8, 0.8, 1.0, 2.5), world: P(0.8, 4, 8, 0.8, 1.0, 2.5), tipBoost: 1.2 },
+  balanced: { screen: P(1.1, 6, 10, 0.8, 0.9, 2.2), world: P(1.1, 6, 10, 0.8, 0.9, 2.2), tipBoost: 1.3 },
+  snappy: { screen: P(1.3, 10, 12, 1.0, 0.8, 2.0), world: P(1.3, 10, 12, 1.0, 0.8, 2.0), tipBoost: 1.3 },
 };
 export const SMOOTH_DEFAULT = 'balanced' as const;
 
@@ -34,8 +41,10 @@ export const IDENTITY = {
 };
 
 export const WORKER = {
-  /** Fall back to main thread when average result lag exceeds this many camera frames. */
-  maxLagFrames: 2,
+  /** Frames sent to the worker before a result returns. Each in-flight job owns exactly one VideoFrame. */
+  maxInflight: 2,
+  /** Fall back to main thread when average result lag exceeds this many camera frames (2 in flight = ~2 behind by design). */
+  maxLagFrames: 4,
   lagWindow: 30,
   initTimeoutMs: 20000,
 };

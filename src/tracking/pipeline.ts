@@ -10,6 +10,7 @@ export interface PipelineOut { hands: PipelineHand[]; lostIds: number[] }
 
 interface HandState { sf: ReturnType<typeof createOneEuro>; wf: ReturnType<typeof createOneEuro>; pm: ReturnType<typeof createPinchMeasures>; last?: PipelineHand }
 
+const MIN_SCALE_PX = 12, MIN_SCALE_M = 0.03;
 const isTip = (i: number) => { const k = Math.floor(i / 3); return k === 4 || k === 8; };
 
 /** Raw detections (normalized image coords) -> identified, filtered, display-space hands. */
@@ -30,7 +31,8 @@ export function createPipeline() {
       const out = new Float32Array(63);
       for (let k = 0; k < 21; k++) {
         const [x, y] = mapPoint(fit, h.landmarks[k * 3], h.landmarks[k * 3 + 1]);
-        out[k * 3] = x; out[k * 3 + 1] = y; out[k * 3 + 2] = h.landmarks[k * 3 + 2];
+        // z is normalized by image width like x, so z * displayed width is "px" and shares the hand-size scale.
+        out[k * 3] = x; out[k * 3 + 1] = y; out[k * 3 + 2] = h.landmarks[k * 3 + 2] * fit.dw;
       }
       return out;
     });
@@ -45,8 +47,12 @@ export function createPipeline() {
       }
       if (jumped && st.sf.ready) { st.sf.reset(); st.wf.reset(); st.pm.reset(); resetCount++; }
       const r = raw[det];
-      const screen = st.sf.filter(screens[det], t, params(preset.screen, preset.tipBoost));
-      const world = st.wf.filter(r.world, t, params(preset.world, preset.tipBoost));
+      // Speeds are measured in hand sizes/s: scale = this frame's raw wrist -> middle MCP length.
+      const px = screens[det];
+      const scalePx = Math.max(MIN_SCALE_PX, Math.hypot(px[0] - px[27], px[1] - px[28]));
+      const worldSize = Math.max(MIN_SCALE_M, Math.hypot(r.world[0] - r.world[27], r.world[1] - r.world[28], r.world[2] - r.world[29]));
+      const screen = st.sf.filter(px, t, params(preset.screen, preset.tipBoost), scalePx);
+      const world = st.wf.filter(r.world, t, params(preset.world, preset.tipBoost), worldSize);
       const sc = new Float32Array(screen), wc = new Float32Array(world);
       const h: PipelineHand = {
         id: track.id, handedness: track.handedness, score: r.score, screen: sc, world: wc,

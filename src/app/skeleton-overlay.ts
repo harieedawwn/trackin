@@ -33,14 +33,18 @@ export function createSkeletonOverlay(gl: WebGL2RenderingContext) {
 
   const data = new Float32Array(2 * 21 * 2);
 
-  /** hands: 21*3 arrays in screen px. */
-  return (hands: Float32Array[], w: number, h: number, dpr: number) => {
-    const n = Math.min(hands.length, 2);
-    if (!n) return;
+  const fill = (hands: Float32Array[], n: number, dpr: number) => {
     for (let i = 0; i < n; i++) for (let k = 0; k < 21; k++) {
       data[(i * 21 + k) * 2] = hands[i][k * 3] * dpr;
       data[(i * 21 + k) * 2 + 1] = hands[i][k * 3 + 1] * dpr;
     }
+  };
+
+  /** hands: 21*3 arrays in screen px (filtered). `raw`: the unfiltered detections, drawn as small dots to see the trail. */
+  return (hands: Float32Array[], w: number, h: number, dpr: number, raw?: Float32Array[]) => {
+    const n = Math.min(hands.length, 2);
+    if (!n) return;
+    fill(hands, n, dpr);
     gl.useProgram(prog);
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -53,6 +57,13 @@ export function createSkeletonOverlay(gl: WebGL2RenderingContext) {
     gl.uniform1f(uSize, 6 * dpr);
     gl.uniform4f(uColor, 0.95, 0.93, 0.88, 1);
     gl.drawArrays(gl.POINTS, 0, n * 21);
+    if (raw) {
+      fill(raw, Math.min(raw.length, n), dpr);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 42);
+      gl.uniform1f(uSize, 3 * dpr);
+      gl.uniform4f(uColor, 0.45, 0.8, 1, 0.95);
+      gl.drawArrays(gl.POINTS, 0, n * 21);
+    }
     gl.disable(gl.BLEND);
   };
 }
