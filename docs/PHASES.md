@@ -2,6 +2,8 @@
 
 One phase per session. Read only your block and the sections it lists. Statuses: [TODO] [DOING] [DONE] [PARTIAL].
 
+Model policy: Sonnet 5.5 · medium by default. Opus only for a phase that builds a brand-new rendering core (P3). Future effects reuse `fire/fluid`, embers, bloom and the gesture registry, so they are Sonnet phases. If a phase fails twice on the same thing: raise effort one step on the same model, then fix the spec, before considering Opus.
+
 ## P1 · Nền móng: camera + tracking đồng bộ khung hình [TODO]
 Read: CLAUDE.md, docs/spec/tracking.md (all), docs/spec/app.md#deploy, tools/web-ui-kit/ (skim boot.js API)
 Do:
@@ -35,7 +37,7 @@ Done when:
 - [ ] Unit tests: One Euro (noise reduction on still hand ≥ 70% RMS, lag < 1 frame-equivalent on a fast move), identity (two crossing hands keep ids), coasting, jump reset.
 - [ ] Worker mode works in Chromium in the Playwright smoke test with a fake camera (`--use-fake-device-for-media-stream`), or is reported clearly as fallback.
 - [ ] Never more than 3 live VideoFrames (assert in debug build).
-Model: Opus 5.5 · medium — timing/threads subtleties, wrong calls are expensive later
+Model: Sonnet 5.5 · medium — spec is exact; worker mode has automatic fallback, so if it gets messy mark that part PARTIAL instead of guessing
 Deploy: yes · Screenshots: ≤2
 
 ## P3 · Phòng thử lửa (Fire Lab) [TODO]
@@ -50,7 +52,7 @@ Done when:
 - [ ] Lab runs at ≥ 50 fps on the `medium` tier in headless Chromium (report measured fps; real phones are tested by the user).
 - [ ] Screenshot sequence shows: pilot flame, big flame, fireball mid-flight, burnt-out (send as one contact sheet, ≤ 4 frames).
 - [ ] No sprites, no texture flames; sim sleeps when no fire and no embers.
-Model: Opus 5.5 · medium — first-time look, the hardest taste piece
+Model: Opus 5.5 · medium — the only Opus phase: builds the shared fluid/render core every future effect reuses
 Deploy: yes (user opens /trackin/lab.html on phone and desktop) · Screenshots: ≤4
 **User checkpoint after P3**: tune in the lab, paste the JSON + comments into docs/INBOX.md. Next phase locks them.
 
@@ -66,7 +68,7 @@ Done when:
 - [ ] Gesture tests pass (synthetic + any fixtures in tests/fixtures/): no state flicker under jitter, same result for near/far hands, release on flick and on full-open hold, two hands independent.
 - [ ] Demo mode (pointer) and camera mode use the same event path.
 - [ ] Fire never pops: all transitions ramped (review + screenshot pair).
-Model: Opus 5.5 · medium — feel of the interaction
+Model: Sonnet 5.5 · medium — pure state machine + tests; feel is tuned from user feedback in INBOX
 Deploy: yes · Screenshots: ≤3
 
 ## P5 · Giao diện + âm thanh [TODO]
@@ -81,7 +83,7 @@ Done when:
 - [ ] check_devices passes on all 7 profiles (or SKIPPED is reported with the 5 manual checks listed).
 - [ ] Contact sheet reviewed: nothing clipped, no Vietnamese diacritics cut, no banned style.
 - [ ] Every app.md error state reachable and screenshotted once (≤ 1 contact sheet).
-Model: Opus 5.5 · medium — first-time UI look and sound design
+Model: Sonnet 5.5 · medium — tokens, layout and sound recipes are pre-written in DESIGN.md; follow them literally
 Deploy: yes · Screenshots: ≤4 (contact sheets count as one)
 **User checkpoint after P5**: open the audition section, pick sounds, write picks + UI comments in INBOX.
 
