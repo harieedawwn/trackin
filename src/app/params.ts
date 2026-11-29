@@ -7,4 +7,6 @@ export const FIRE_RUN = {
 export const UI = {
   /** Start -> run screen opacity fade (ms). */
   fadeMs: 160,
+  /** After an effect switch the old effect keeps drawing this long (bubbles pop, fire burns out). */
+  switchFadeMs: 200,
 };

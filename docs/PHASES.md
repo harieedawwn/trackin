@@ -150,7 +150,7 @@ Done when:
 Model: Sonnet 5.5 · high — tracking work again + subtle gesture bug; Sonnet held up in P6
 Deploy: yes · Screenshots: ≤3
 
-## P9 · Bong bóng xà phòng [TODO]
+## P9 · Bong bóng xà phòng [DONE]
 Read: docs/spec/bubble.md (all), docs/spec/roadmap.md#effects, docs/DESIGN.md#run-screen-hud, src/effects/types.ts + registry.ts, src/gestures/registry.ts + hub.ts, src/lab/*
 Do:
 - Ring gesture + events, gesture gating by the selected effect (only the active effect's gestures run; switching resets them).

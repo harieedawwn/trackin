@@ -9,15 +9,19 @@ export interface PanelHooks {
   onTier(t: TierName | 'auto'): void;
   onCamera(): void;
   tierInfo(): string;
+  /** Effect switch (lab only): ids in order + current. */
+  effects?: { ids: string[]; current: string; pick(id: string): void };
+  /** JSON copied by `Sao chép thông số` (defaults to the fire params). */
+  copyJSON?(): string;
 }
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text) e.textContent = text;
   return e;
 };
-const decimals = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+export const decimals = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
 
 function seg<T extends string>(items: [T, string][], pick: (v: T) => void, initial: T) {
   const box = el('div', 'seg');
@@ -61,7 +65,7 @@ export function createPanel(root: HTMLElement, h: PanelHooks, openByDefault: boo
   const copy = el('button', '', S.lab.copy); copy.id = 'btn-copy'; copy.type = 'button';
   const note = el('span', 'note'); note.id = 'copy-note'; note.setAttribute('role', 'status');
   copy.onclick = async () => {
-    const json = JSON.stringify({ tier: h.tierInfo(), params: h.params }, null, 1);
+    const json = h.copyJSON?.() ?? JSON.stringify({ tier: h.tierInfo(), params: h.params }, null, 1);
     let ok = false;
     try { await navigator.clipboard.writeText(json); ok = true; } catch {
       const ta = el('textarea'); ta.value = json; document.body.append(ta); ta.select();
@@ -72,11 +76,20 @@ export function createPanel(root: HTMLElement, h: PanelHooks, openByDefault: boo
     setTimeout(() => { note.textContent = ''; }, 2000);
   };
   acts.append(cam, copy, note);
+  presets.box.dataset.fx = 'fire';
+  if (h.effects) {
+    const fxRow = el('div', 'row'); fxRow.append(el('span', 'lbl', S.effectPicker));
+    const fxSeg = seg<string>(h.effects.ids.map((id) => [id, S.effects[id] ?? id]), (id) => h.effects!.pick(id), h.effects.current);
+    fxSeg.box.id = 'lab-effect';
+    fxRow.append(fxSeg.box);
+    top.append(fxRow);
+  }
   top.append(tierRow, presets.box, acts);
   sheet.append(top);
 
   for (const g of Object.keys(FIRE_GROUPS) as GroupName[]) {
     const sec = el('section', 'grp');
+    sec.dataset.fx = 'fire';
     sec.append(el('h2', '', S.lab.groups[g]));
     for (const k of Object.keys(FIRE_GROUPS[g]) as FireKey[]) {
       const [, min, max, step] = FIRE_DEFS[k];
@@ -99,7 +112,9 @@ export function createPanel(root: HTMLElement, h: PanelHooks, openByDefault: boo
   sync();
   root.append(sheet);
   return {
-    toggle, sync,
+    toggle, sync, sheet,
+    /** Shows only the sections of one effect (data-fx). */
+    showEffect(id: string) { sheet.querySelectorAll<HTMLElement>('[data-fx]').forEach((e) => { e.hidden = e.dataset.fx !== id; }); },
     setCameraLabel(on: boolean) { cam.textContent = on ? S.lab.usePlate : S.lab.useCamera; },
   };
 }

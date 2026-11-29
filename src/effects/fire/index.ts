@@ -59,7 +59,7 @@ export function createFire(): Effect & {
   }
 
   const fx = {
-    id: 'fire', needs: ['hand'] as const, params,
+    id: 'fire', needs: ['hand'] as const, gesture: 'pinch', params,
     get caps() { return caps; },
     get tier() { return tier; },
     get awake() { return awake; },

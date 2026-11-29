@@ -3,6 +3,7 @@ import type { GestureEvent } from '../effects/types';
 import { unlockAudio, getEngine, type Engine } from './engine';
 import { createFireSound, type FireSound } from './fire-sound';
 import { playTap } from './ui-sound';
+import { playPop, playBlow } from './bubble-sound';
 
 let on = true;
 const variant = { bed: 0, crackle: 0, ignite: 0, release: 0, tap: 0 };
@@ -22,7 +23,10 @@ export const audio = {
     if (!fire || !audio.enabled) return;
     if (ev.type === 'ignite') fire.ignite();
     else if (ev.type === 'release') fire.release();
+    else if (ev.type === 'blow') { const e = getEngine(); if (e) playBlow(e, Math.min(1, ev.count / 6)); }
   },
+  /** Bubbles popped this frame (rate-limited to one click per 40 ms). */
+  pops(n: number) { const e = getEngine(); if (n > 0 && e && audio.enabled && e.ctx.state === 'running') playPop(e); },
   /** Per frame while a fire burns: level 0..1; call with 0 when nothing burns. */
   level(l: number) { if (fire && audio.enabled) fire.setLevel(l); else fire?.suspend(); },
   suspend() { fire?.suspend(); const e = getEngine(); if (e && e.ctx.state === 'running') void e.ctx.suspend(); },

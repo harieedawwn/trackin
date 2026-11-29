@@ -99,3 +99,26 @@ test('effect switcher: hidden with one effect, one segment per registered effect
   expect(out.pressed).toEqual(['false', 'true']);
   expect(out.stored ?? '').toContain('"effect":"bubble"');
 });
+
+test('demo: switching to Bong bóng gates the pointer to the ring (hold = film, swing = bubbles), back to Lửa', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/trackin/?demo');
+  const app = <T>(e: string) => page.evaluate('window.__app.' + e) as Promise<T>;
+  await expect(page.locator('#switcher')).toBeVisible();
+  await page.locator('#switcher [data-effect="bubble"]').click();
+  expect(await app('effect()')).toBe('bubble');
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  const x0 = box.x + box.width * 0.3, y0 = box.y + box.height * 0.6;
+  await page.mouse.move(x0, y0); await page.mouse.down();
+  await expect.poll(() => app('awake()'), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(400);
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(x0 + i * 30, y0 - i * 10); await page.waitForTimeout(16); }
+  await expect.poll(() => app<number>('bubbles()'), { timeout: 10000 }).toBeGreaterThan(0);
+  await page.mouse.up();
+  await page.locator('#switcher [data-effect="fire"]').click();
+  expect(await app('effect()')).toBe('fire');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('trackin.settings') || '{}').effect)).toBe('fire');
+  expect(errors).toEqual([]);
+});

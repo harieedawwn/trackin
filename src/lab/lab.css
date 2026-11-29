@@ -44,3 +44,4 @@ input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--lin
 input[type=range]::-moz-range-track{height:1px;background:var(--line)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:2px;height:18px;margin-top:-9px;background:var(--ember);border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:2px;height:18px;background:var(--ember);border:0;border-radius:0}
+.sheet [data-fx][hidden]{display:none!important}

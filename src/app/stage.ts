@@ -1,37 +1,76 @@
-// The one GL context + fire effect + quality governor, shared by the start-screen demo and the run screen.
+// The one GL context + effects + quality governor, shared by demo mode and the run screen.
+// Effects are created lazily from the registry; only the active one receives gestures.
 import { createGL } from '../gl/context';
 import { createFire } from '../effects/fire';
+import { EFFECTS } from '../effects/registry';
+import type { Effect } from '../effects/types';
 import { createPlate } from '../lab/plate';
 import { pickStartTier, createGovernor, TIERS, type TierName } from '../core/quality';
 import type { QualityPick } from './settings';
-import { FIRE_RUN } from './params';
+import { FIRE_RUN, UI } from './params';
 
-export function createStage(canvas: HTMLCanvasElement) {
+/** Fire peak temperature drives the fire sound; other effects have none. */
+export const fireLevel = (fx: Effect) => ('peakK' in fx ? Math.min(1, (fx as { peakK: number }).peakK / 2000) : 0);
+
+export function createStage(canvas: HTMLCanvasElement, initial = 'fire') {
   const info = createGL(canvas);
   if (!info) throw Object.assign(new Error('webgl2'), { kind: 'nowebgl' });
   const { gl } = info;
   window.Boot?.watchCanvas(canvas);
-  const fx = createFire();
-  try { fx.init(gl, TIERS.medium); } catch { throw Object.assign(new Error('no half float'), { kind: 'nowebgl' }); }
-  const caps = fx.caps!;
+  const fire = createFire();
+  try { fire.init(gl, TIERS.medium); } catch { throw Object.assign(new Error('no half float'), { kind: 'nowebgl' }); }
+  const caps = fire.caps!;
   const startTier = pickStartTier({ halfFloat: caps.halfFloat, mobile: window.Boot?.env.mobile ?? false,
     screenShortPx: Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, FIRE_RUN.dprMax), maxTexture: caps.maxTexture });
-  fx.setTier(startTier);
-  const gov = createGovernor(startTier, (t) => fx.setTier(t));
+  const made = new Map<string, Effect>([['fire', fire]]);
+  let tier: TierName = startTier;
+  const setTier = (t: TierName) => { tier = t; made.forEach((e) => e.setTier?.(t)); };
+  setTier(startTier);
+  const gov = createGovernor(startTier, setTier);
+  const get = (id: string): Effect => {
+    let e = made.get(id);
+    if (!e) { e = (EFFECTS[id] ?? EFFECTS.fire)(); e.init(gl, TIERS[tier]); e.setTier?.(tier); made.set(id, e); }
+    return e;
+  };
+  let activeId = EFFECTS[initial] ? initial : 'fire';
+  let active = get(activeId), outgoing: Effect | null = null, outUntil = 0;
   let plate = createPlate(gl);
   const restored: (() => void)[] = [];
+  const before: (() => void)[] = [], after: (() => void)[] = [];
   const stage = {
-    gl, fx, gov, canvas, lost: false,
+    gl, gov, canvas, lost: false,
+    /** The active effect (receives gestures). */
+    get fx() { return active; },
+    get effectId() { return activeId; },
+    /** The effect to step and draw now: the old one for a moment after a switch, then the active one. */
+    current(now: number): Effect {
+      if (outgoing && now < outUntil && outgoing.awake) return outgoing;
+      outgoing = null;
+      return active;
+    },
+    setEffect(id: string) {
+      if (id === activeId || !EFFECTS[id]) return;
+      before.forEach((f) => f()); // gestures reset while the old effect still receives their die/pop events
+      active.reset?.();
+      outgoing = active; outUntil = performance.now() + UI.switchFadeMs;
+      activeId = id; active = get(id);
+      after.forEach((f) => f());
+    },
+    /** Returns an unsubscribe function. */
+    onSwitch(b: () => void, a: () => void) {
+      before.push(b); after.push(a);
+      return () => { before.splice(before.indexOf(b), 1); after.splice(after.indexOf(a), 1); };
+    },
     plate: (w: number, h: number) => plate.get(w, h),
     setQuality(q: QualityPick) {
       gov.enabled = q === 'auto';
-      if (q !== 'auto') { gov.force(q as TierName, performance.now()); fx.setTier(q as TierName); }
+      if (q !== 'auto') { gov.force(q as TierName, performance.now()); setTier(q as TierName); }
     },
     onRestored(f: () => void) { restored.push(f); },
   };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stage.lost = true; });
   canvas.addEventListener('webglcontextrestored', () => {
-    try { fx.init(gl, fx.tier); plate = createPlate(gl); } catch { return; }
+    try { made.forEach((e) => e.init(gl, TIERS[tier])); fire.setTier(tier); plate = createPlate(gl); } catch { return; }
     stage.lost = false; restored.forEach((f) => f());
   });
   return stage;

@@ -14,10 +14,10 @@ import { createDriver } from './tracking-driver';
 import { createBlurGuard, createLumaProbe, type BlurGuard } from '../camera/exposure';
 import { BLUR } from '../camera/params';
 import { createDebugPanel } from './debug-panel';
-import { createPinchGesture } from '../gestures/hub';
+import { createGestureGate } from '../gestures/gate';
 import { FIRE_RUN } from './params';
 import { S } from './strings';
-import type { Stage } from './stage';
+import { fireLevel, type Stage } from './stage';
 import { settings } from './settings';
 import { audio } from '../audio';
 
@@ -29,6 +29,13 @@ const trailError = (h: PipelineHand) => {
   return sum / 21 / Math.max(1, h.scalePx);
 };
 
+/** Hand coordinates are CSS px of the display; effects work in canvas px. */
+const scaleHand = (x: EffectHand, k: number): EffectHand => ({
+  id: x.id, scalePx: x.scalePx * k, seg: x.seg.map((v) => v * k) as EffectHand['seg'],
+  ring: x.ring ? Array.from(x.ring, (v) => v * k) : undefined,
+  tip: x.tip ? [x.tip[0] * k, x.tip[1] * k] : undefined, vel: x.vel ? [x.vel[0] * k, x.vel[1] * k] : undefined,
+});
+
 interface Synced { slot: number; hands: PipelineHand[]; t: number; captureMs: number; vw: number; vh: number }
 
 /**
@@ -38,7 +45,7 @@ interface Synced { slot: number; hands: PipelineHand[]; t: number; captureMs: nu
  * until its result arrives, then uploads it). The next upload targets the other slot.
  */
 export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress: (f: number) => void) {
-  const { gl, canvas, fx, gov } = stage;
+  const { gl, canvas, gov } = stage;
 
   const cam = createCamera(video);
   const vtex = createVideoTexture(gl);
@@ -50,8 +57,14 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   let synced: Synced | null = null;
   let hands: EffectHand[] = [];
 
-  // Same event path as the lab pointer: gestures -> fx.onGesture (+ audio + HUD).
-  const gesture = createPinchGesture((e) => { fx.onGesture(e); audio.onGesture(e); });
+  // Same event path as the lab pointer: gestures -> active effect (+ audio). Only the active effect's gesture runs.
+  const gesture = createGestureGate((e) => {
+    // Blow positions are CSS px like the hands; the effect works in canvas px.
+    const k = canvas.width / Math.max(1, canvas.clientWidth);
+    const ev = e.type === 'blow' ? { ...e, pos: [e.pos[0] * k, e.pos[1] * k] as [number, number], vel: [e.vel[0] * k, e.vel[1] * k] as [number, number], ringRadius: e.ringRadius * k } : e;
+    stage.fx.onGesture(ev); audio.onGesture(ev);
+  }, stage.fx.gesture);
+  const offSwitch = stage.onSwitch(() => gesture.reset(), () => { gesture.set(stage.fx.gesture); hands = []; });
   pipeline.setPreset(settings.smoothPreset());
   let lastNow = 0;
   let panel: ReturnType<typeof createDebugPanel> | null = null;
@@ -59,7 +72,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   const driver = createDriver(video, vtex, (slot, raw, t, meta) => {
     m.track.tick();
     m.upload.push(meta.uploadMs); m.infer.push(meta.inferMs);
-    gov.inference(meta.inferMs, fx.awake, performance.now());
+    gov.inference(meta.inferMs, stage.fx.awake, performance.now());
     const p0 = performance.now();
     const sw = canvas.clientWidth, sh = canvas.clientHeight;
     // Mapped with the size of the frame that was inferred (worker: VideoFrame display size), not the live element size.
@@ -135,21 +148,22 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     const { w, h, dpr } = resizeCanvas(canvas, FIRE_RUN.dprMax);
     gl.viewport(0, 0, w, h);
     const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 1 / 60;
+    const fx = stage.current(now);
     if (lastNow && fx.awake) gov.frame(now - lastNow, now);
     lastNow = now;
     if (synced) {
       // Re-fit each frame for rotation/resize; landmarks were mapped with the fit of their own frame.
       const fit = coverFit(synced.vw, synced.vh, canvas.clientWidth, canvas.clientHeight, cam.mirror);
       const tex = vtex.get(synced.slot);
-      // Hand coordinates are in CSS px of the display; the fire works in canvas px.
       const k = w / canvas.clientWidth;
-      const eh = hands.map((x) => ({ id: x.id, scalePx: x.scalePx * k, seg: x.seg.map((v) => v * k) as EffectHand['seg'] }));
+      const eh = fx === stage.fx ? hands.map((x) => scaleHand(x, k)) : [];
       fx.step(dt, { t: now, width: w, height: h, hands: eh });
       if (fx.awake) fx.render({ fbo: null, width: w, height: h, scene: { tex, fit } });
       else drawVideo(tex, fit);
       const dbg = gesture.debug();
       const open = dbg.length ? Math.max(...dbg.map((d) => d.openness)) : 0;
-      audio.level(fx.awake ? Math.min(1, fx.peakK / 2000) * (0.3 + 0.7 * open) : 0);
+      audio.level(fx.awake ? fireLevel(fx) * (0.3 + 0.7 * open) : 0);
+      if ('takePops' in fx) audio.pops((fx as { takePops(): number }).takePops());
       const dbgOpen = !$('debug-wrap').hidden;
       if (settings.get().skeleton || dbgOpen) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr, dbgOpen ? synced.hands.map((x) => x.rawScreen) : undefined);
       m.age.push(performance.now() - synced.captureMs);
@@ -195,7 +209,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     async setFacing(f: 'user' | 'environment') { if (cam.info.facing !== f) await restartCamera(f); },
     setSmooth() { pipeline.setPreset(settings.smoothPreset()); },
     /** Stops camera, inference and the loop (back to demo mode). Safe to call twice. */
-    async stop() { dead = true; running = false; frames.stop(); cancelAnimationFrame(raf); cam.stop(); gesture.reset(); audio.level(0); },
+    async stop() { offSwitch(); dead = true; running = false; frames.stop(); cancelAnimationFrame(raf); cam.stop(); gesture.reset(); audio.level(0); },
     resumeLoop: () => { void resumeAll(); },
   };
 }

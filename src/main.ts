@@ -42,8 +42,8 @@ audio.setEnabled(settings.get().sound);
 
 // ---- HUD + sheet ----
 createSwitcher($('switcher'), {
-  // With one registered effect the switcher stays hidden; the stage swaps effects when a second one exists (P9).
-  onPick: () => {},
+  // Switching resets gestures and fades the old effect (stage.setEffect).
+  onPick: (id) => { stage?.setEffect(id); audio.tap(); },
 });
 const hud = createHud({
   openSettings: (from) => sheet.open(from),
@@ -61,7 +61,7 @@ const sheet = createSheet({
 
 // ---- stage (demo mode is the no-camera fallback only; nothing renders behind the start screen) ----
 try {
-  stage = createStage(canvas);
+  stage = createStage(canvas, settings.get().effect);
   stage.setQuality(settings.get().quality);
   demo = createDemo(stage);
 } catch (e) {
@@ -120,6 +120,9 @@ window.Boot?.onResume(() => {
 (window as unknown as { __app: unknown }).__app = {
   mode: () => mode,
   demo: () => demo?.pointer,
+  effect: () => stage?.effectId,
+  awake: () => stage?.fx.awake ?? false,
+  bubbles: () => (stage?.fx as { count?: number } | undefined)?.count ?? 0,
   enterDemo,
   fail: (k: ErrKind) => fail(k),
 };

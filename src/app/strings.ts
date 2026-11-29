@@ -45,7 +45,7 @@ export const S = {
     camPref: 'Ưu tiên', camPrefs: { smooth: 'Mượt', sharp: 'Nét' }, copyMetrics: 'Sao chép số đo',
     record: 'Ghi 5 giây', recording: 'Đang ghi…', download: 'Tải về', copy: 'Sao chép', copied: 'Đã chép',
     hand: 'Tay', noHand: 'Chưa thấy tay', open: 'Mở', coasting: 'giữ tạm', state: 'Trạng thái',
-    states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ' },
+    states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ', none: 'chưa có màng', ready: 'có màng', stroke: 'đang thổi', used: 'chờ nhúng lại' },
   },
   stats: {
     camera: 'Camera', tracking: 'Tracking', render: 'Hiển thị', inference: 'Suy luận',
@@ -60,6 +60,15 @@ export const S = {
     audition: { title: 'Âm thanh', bed: 'Nền lửa', crackle: 'Lách tách', ignite: 'Bắt lửa', release: 'Phóng lửa', tap: 'Chạm nút', copy: 'Sao chép lựa chọn' },
     fps: 'khung/giây', sleeping: 'Đang nghỉ', noFire: 'Máy này chưa hỗ trợ lửa mô phỏng.',
     groups: { source: 'Nguồn lửa', combustion: 'Sự cháy', motion: 'Chuyển động', look: 'Hình ảnh', embers: 'Tàn lửa', release: 'Quả cầu lửa' },
+  },
+  bubble: {
+    groups: { film: 'Màng xà phòng', look: 'Hình ảnh', motion: 'Chuyển động' },
+    p: {
+      dMin: 'Màng mỏng nhất (nm)', dMax: 'Màng dày nhất (nm)', swirl: 'Tốc độ xoáy màu', swirlScale: 'Cỡ vân xoáy', drain: 'Chảy xuống đáy',
+      gain: 'Độ phản chiếu', env: 'Phản chiếu cảnh', highlight: 'Vệt sáng cửa sổ', rim: 'Viền màng', refract: 'Khúc xạ (px)',
+      lifeMin: 'Tuổi ngắn nhất (s)', lifeMax: 'Tuổi dài nhất (s)', sink: 'Rơi xuống', dragHalf: 'Lực cản không khí', wobble: 'Rung méo',
+      turb: 'Gió nhẹ', handVel: 'Theo tay',
+    } as Record<string, string>,
   },
   fire: {
     p: {

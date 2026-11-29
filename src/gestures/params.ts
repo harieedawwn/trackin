@@ -32,3 +32,19 @@ export const PINCH_SM = {
   /** Hand velocity window for the release velocity (ms). */
   velWindowMs: 80,
 };
+
+/** Ring (soap-film wand) gesture (docs/spec/bubble.md#gesture-ring). */
+export const RING = {
+  /** Thumb tip 4 touches index tip 8: r = |4-8| / handSize (world), with hysteresis. */
+  rOn: 0.22, rOff: 0.32,
+  /** Hole: area of polygon 2,3,4,8,7,6,5 / scalePx^2, with hysteresis; must not self-intersect. */
+  holeOn: 0.06, holeOff: 0.04,
+  /** Both true this many frames -> film:form; either false this many frames -> film:pop. */
+  formFrames: 2, popFrames: 3,
+  /** Blow: ring-centre speed (hand sizes/s) that starts a stroke; the stroke ends below vBlow * endFrac or after strokeMaxMs. */
+  vBlow: 2.5, vStep: 1.5, endFrac: 0.6, strokeMaxMs: 260, maxCount: 6,
+  /** Film re-forms this long after a blow (re-dip); strokes are at least cooldownMs apart. */
+  reformMs: 350, cooldownMs: 250,
+  /** Time constant of the ring-centre velocity smoothing (ms). */
+  velTauMs: 35,
+};
