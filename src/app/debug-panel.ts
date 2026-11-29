@@ -13,6 +13,10 @@ interface Hooks {
   getMetrics(): string;
   getCamPref(): CamPref;
   setCamPref(p: CamPref): void;
+  getBlur(): 'auto' | 'off';
+  setBlur(v: 'auto' | 'off'): void;
+  getReacquire(): 'off' | 'on';
+  setReacquire(v: 'off' | 'on'): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -81,13 +85,21 @@ export function createDebugPanel(root: HTMLElement, hooks: Hooks) {
   (['smooth', 'sharp'] as CamPref[]).forEach((p) => prefSel.append(el('option', { value: p, textContent: `${D.camPref}: ${D.camPrefs[p]}` })));
   prefSel.value = hooks.getCamPref();
   prefSel.onchange = () => hooks.setCamPref(prefSel.value as CamPref);
+  const blurSel = el('select', { ariaLabel: D.blur });
+  (['auto', 'off'] as const).forEach((v) => blurSel.append(el('option', { value: v, textContent: `${D.blur}: ${D.blurOpts[v]}` })));
+  blurSel.value = hooks.getBlur();
+  blurSel.onchange = () => hooks.setBlur(blurSel.value as 'auto' | 'off');
+  const reSel = el('select', { ariaLabel: D.reacquire });
+  (['off', 'on'] as const).forEach((v) => reSel.append(el('option', { value: v, textContent: `${D.reacquire}: ${D.reacquireOpts[v]}` })));
+  reSel.value = hooks.getReacquire();
+  reSel.onchange = () => hooks.setReacquire(reSel.value as 'off' | 'on');
   const cm = el('button', { type: 'button', className: 'quiet', textContent: D.copyMetrics });
   cm.onclick = async () => {
     try { await navigator.clipboard.writeText(hooks.getMetrics()); cm.textContent = D.copied; setTimeout(() => { cm.textContent = D.copyMetrics; }, 1500); } catch { /* clipboard blocked */ }
   };
   const measures = el('pre', { id: 'measures' });
   root.prepend(presetRow);
-  root.append(el('div', { className: 'row' }, modeSel, prefSel), el('div', { className: 'row' }, cm, rec, dl, cp), measures);
+  root.append(el('div', { className: 'row' }, modeSel, prefSel), el('div', { className: 'row' }, blurSel, reSel), el('div', { className: 'row' }, cm, rec, dl, cp), measures);
 
   return {
     recordDone() { rec.disabled = false; rec.textContent = D.record; dl.hidden = cp.hidden = false; },

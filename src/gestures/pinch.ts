@@ -10,6 +10,8 @@ export interface PinchInput {
   r: number;
   /** Frame time, ms (monotonic). */
   t: number;
+  /** Angle (deg) between thumb ray 2->4 and index ray 5->8, 3D. Omitted = unknown (angle rules are skipped). */
+  angle?: number;
   /** True while the pipeline is only coasting (no fresh detection): hold state, no new transitions. */
   coasting?: boolean;
 }
@@ -17,11 +19,11 @@ export interface PinchInput {
 export function createPinch() {
   let state: PinchState = 'idle';
   let low = 0, since = 0, fullSince = -1;
-  let maxR = 0, calMs = 0, lastT = -1;
+  let maxR = P.rFull / M.calFactor, lastT = -1;
   let openness = 0, prevO = 0, dOpen = 0;
 
-  const rFull = () => calMs < M.calMinMs ? P.rFull
-    : Math.min(M.rFullMax, Math.max(M.rFullMin, M.calFactor * maxR));
+  // maxR starts at the default and decays toward the hand's real range, so rFull never jumps.
+  const rFull = () => Math.min(M.rFullMax, Math.max(M.rFullMin, M.calFactor * maxR));
 
   return {
     /** Advances one frame; returns an edge event (ignite / release) or null. */
@@ -32,7 +34,6 @@ export function createPinch() {
       if (inp.coasting) return null;
       // Calibration: decaying rolling max of r.
       maxR = Math.max(r, maxR * Math.pow(0.5, dt / M.calHalfLifeMs));
-      calMs += dt;
       openness = smoothstep(P.rTouchOff, rFull(), r);
       if (dt > 0) {
         const raw = (openness - prevO) / (dt / 1000), k = 1 - Math.exp(-dt / M.dOpenTauMs);
@@ -50,7 +51,10 @@ export function createPinch() {
         return null;
       }
       // burning: closing again never extinguishes (shrinks to the pilot flame).
-      if (openness >= M.fullOpen) { if (fullSince < 0) fullSince = t; } else fullSince = -1;
+      const a = inp.angle;
+      const legA = openness >= M.fullOpen && (a === undefined || a >= M.fullMinAngle);
+      const legB = a !== undefined && a >= M.openAngle && r >= M.angleMinR;
+      if (legA || legB) { if (fullSince < 0) fullSince = t; } else fullSince = -1;
       const held = fullSince >= 0 && t - fullSince >= M.fullHoldMs;
       const flick = openness >= M.flickOpen && dOpen >= M.flickRate;
       if (held || flick) { state = 'cooldown'; low = 0; fullSince = -1; return 'release'; }

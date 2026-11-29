@@ -11,6 +11,8 @@ import type { EffectHand } from '../effects/types';
 import { createPipeline, type PipelineHand } from '../tracking/pipeline';
 import { createRecorder } from '../tracking/recorder';
 import { createDriver } from './tracking-driver';
+import { createBlurGuard, createLumaProbe, type BlurGuard } from '../camera/exposure';
+import { BLUR } from '../camera/params';
 import { createDebugPanel } from './debug-panel';
 import { createPinchGesture } from '../gestures/hub';
 import { FIRE_RUN } from './params';
@@ -18,7 +20,6 @@ import { S } from './strings';
 import type { Stage } from './stage';
 import { settings } from './settings';
 import { audio } from '../audio';
-import type { GestureEvent } from '../effects/types';
 
 const $ = (id: string) => document.getElementById(id)!;
 /** Mean raw <-> filtered distance of one hand over its 21 landmarks, in hand sizes. */
@@ -36,13 +37,7 @@ interface Synced { slot: number; hands: PipelineHand[]; t: number; captureMs: nu
  * so landmarks of frame N are never drawn over video frame N+k (worker mode keeps the VideoFrame
  * until its result arrives, then uploads it). The next upload targets the other slot.
  */
-export interface RunHooks {
-  /** Per drawn frame: peak temperature (K, 0 = none), openness of the primary hand, hands burning, hands seen. */
-  frame(now: number, peakK: number, open: number, burning: number, seen: number): void;
-  onGesture(e: GestureEvent): void;
-}
-
-export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress: (f: number) => void, hooks: RunHooks) {
+export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress: (f: number) => void) {
   const { gl, canvas, fx, gov } = stage;
 
   const cam = createCamera(video);
@@ -56,7 +51,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   let hands: EffectHand[] = [];
 
   // Same event path as the lab pointer: gestures -> fx.onGesture (+ audio + HUD).
-  const gesture = createPinchGesture((e) => { fx.onGesture(e); audio.onGesture(e); hooks.onGesture(e); });
+  const gesture = createPinchGesture((e) => { fx.onGesture(e); audio.onGesture(e); });
   pipeline.setPreset(settings.smoothPreset());
   let lastNow = 0;
   let panel: ReturnType<typeof createDebugPanel> | null = null;
@@ -73,6 +68,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     synced = { slot, hands: out.hands, t, captureMs: meta.captureMs, vw: meta.vw, vh: meta.vh };
     hands = gesture.update(out.hands, t);
     m.pipeline.push(performance.now() - p0);
+    if (pipeline.fastLost()) m.lostFast.tick();
     const live = out.hands.filter((h) => !h.coasting);
     if (live.length) m.trail.push(live.reduce((a, h) => a + trailError(h), 0) / live.length);
     if (recorder.active) {
@@ -80,11 +76,26 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
       panel?.recordProgress(recorder.progress(t));
       if (done) panel?.recordDone();
     }
-  });
+  }, { wantReacquire: () => pipeline.fastLost() });
+  driver.setReacquire(settings.get().reacquire === 'on');
   await driver.init(onProgress); // throws -> model error screen
   await cam.start(settings.get().camera, settings.get().camPref);
 
-  const frames = createFrameSource(video, (mediaTimeMs, info) => { m.cam.tick(); m.setAgeSource(info.source); driver.frame(mediaTimeMs, info.captureMs); });
+  // T4: short-shutter guard, re-created for every camera track; the probe runs about once a second.
+  let blur: BlurGuard | null = null;
+  const luma = createLumaProbe();
+  let frameNo = 0;
+  const setupBlur = () => {
+    const tr = cam.track;
+    blur = tr ? createBlurGuard(tr) : null;
+    if (blur) void blur.enable(settings.get().blur === 'auto');
+  };
+  setupBlur();
+
+  const frames = createFrameSource(video, (mediaTimeMs, info) => {
+    m.cam.tick(); m.setAgeSource(info.source); driver.frame(mediaTimeMs, info.captureMs);
+    if (blur && blur.state !== 'off' && ++frameNo % BLUR.probeEveryFrames === 0) void blur.tick(luma(video), performance.now());
+  });
 
   panel = createDebugPanel($('debug'), {
     setPreset: (p) => pipeline.setPreset(p),
@@ -94,15 +105,21 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     setCamPref: (p: CamPref) => { settings.set('camPref', p); void restartCamera(); },
     startRecord: () => recorder.start({ mode: driver.active, preset: pipeline.preset, ua: navigator.userAgent }),
     getRecording: () => (recorder.size ? recorder.toJSON() : null),
+    getBlur: () => settings.get().blur,
+    setBlur: (v) => { settings.set('blur', v); void blur?.enable(v === 'auto'); },
+    getReacquire: () => settings.get().reacquire,
+    setReacquire: (v) => { settings.set('reacquire', v); driver.setReacquire(v === 'on'); },
   });
 
   const benchKey = () => `${cam.info.facing}|${cam.info.pref}|${cam.info.width}x${cam.info.height}@${Math.round(cam.info.fps)}`;
   const extra = () => ({
     inference: driver.active, mode: driver.mode, bench: driver.benchNote, delegate: driver.delegate, tier: gov.tier,
+    blur: { state: blur?.state ?? 'unsupported', shutterMs: blur?.shutterMs ?? 0 }, reacquire: { on: settings.get().reacquire === 'on', ...driver.reacq },
     camera: { ...cam.info }, lagFrames: +driver.lag.toFixed(1), videoFrames: `${driver.live}/${driver.maxLive}`, ua: navigator.userAgent,
   });
   async function restartCamera(f?: 'user' | 'environment') {
     await cam.start(f ?? cam.info.facing, settings.get().camPref);
+    setupBlur();
     synced = null; hands = []; gesture.reset(); pipeline.reset();
     void driver.rebench(benchKey());
   }
@@ -132,9 +149,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
       else drawVideo(tex, fit);
       const dbg = gesture.debug();
       const open = dbg.length ? Math.max(...dbg.map((d) => d.openness)) : 0;
-      const burning = dbg.filter((d) => d.state === 'burning' || d.state === 'igniting').length;
       audio.level(fx.awake ? Math.min(1, fx.peakK / 2000) * (0.3 + 0.7 * open) : 0);
-      hooks.frame(now, fx.peakK, open, burning, synced.hands.length);
       const dbgOpen = !$('debug-wrap').hidden;
       if (settings.get().skeleton || dbgOpen) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr, dbgOpen ? synced.hands.map((x) => x.rawScreen) : undefined);
       m.age.push(performance.now() - synced.captureMs);
@@ -148,7 +163,8 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
         `${st.camera} ${m.cam.value.toFixed(0)} fps\n${st.tracking} ${m.track.value.toFixed(0)} fps\n${st.render} ${m.render.value.toFixed(0)} fps\n` +
         `${st.inference} ${driver.inferMs.toFixed(1)} ms\n${st.delegate} ${driver.delegate}\n${st.resolution} ${i.width}×${i.height} @${i.fps.toFixed(0)} (${i.via}, ${i.pref === 'smooth' ? st.smooth : st.sharp})\n` +
         `${st.mode} ${driver.active}${driver.note ? ' (' + driver.note + ')' : ''}  ${st.lag} ${driver.lag.toFixed(1)}  ${st.frames} ${driver.live}/${driver.maxLive}\n` +
-        `${st.bench} ${driver.benchNote || '-'}\n${m.text({})}`;
+        `${st.bench} ${driver.benchNote || '-'}\n${S.debug.blur} ${S.debug.blurState[blur?.state ?? 'unsupported']}${blur?.shutterMs ? ' ' + blur.shutterMs.toFixed(1) + ' ms' : ''}\n` +
+        `${S.debug.reacquire} ${settings.get().reacquire === 'on' ? `${driver.reacq.hits}/${driver.reacq.tries} · ${S.debug.reacquireMs} ${driver.reacq.ms.toFixed(1)} ms` : S.debug.reacquireOpts.off} · ${S.debug.lostMoving} ${m.lostFast.value.toFixed(1)}/s\n${m.text({})}`;
       if (!$('debug-wrap').hidden) panel?.showMeasures(synced?.hands ?? [], gesture.debug());
     }
   };
@@ -165,7 +181,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     cancelAnimationFrame(raf);
     cam.stop();
   }
-  const resumeAll = async () => { if (!cam.active) await cam.start(); resume(); };
+  const resumeAll = async () => { if (!cam.active) { await cam.start(); setupBlur(); } resume(); };
 
   window.Boot?.onPause(() => { if (!dead) void pause(); });
   window.Boot?.onResume(() => { if (!dead) void resumeAll(); });

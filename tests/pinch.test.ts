@@ -3,12 +3,12 @@ import { createPinch } from '../src/gestures/pinch';
 import { createPinchGesture } from '../src/gestures/hub';
 import { createPipeline } from '../src/tracking/pipeline';
 import { coverFit } from '../src/camera/cover-fit';
-import { synthHand, rng, gauss } from './synth';
+import { synthHand, withRays, rng, gauss } from './synth';
 import type { GestureEvent } from '../src/effects/types';
 
-const run = (p: ReturnType<typeof createPinch>, rs: number[], t0 = 0, dtMs = 33) => {
+const run = (p: ReturnType<typeof createPinch>, rs: number[], t0 = 0, dtMs = 33, angle?: number | ((i: number) => number)) => {
   const ev: (string | null)[] = [];
-  rs.forEach((r, i) => ev.push(p.update({ r, t: t0 + i * dtMs })));
+  rs.forEach((r, i) => ev.push(p.update({ r, t: t0 + i * dtMs, angle: typeof angle === 'function' ? angle(i) : angle })));
   return ev.filter(Boolean);
 };
 const ramp = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => a + (b - a) * (i / (n - 1)));
@@ -41,9 +41,31 @@ describe('pinch machine', () => {
     const ev = run(p, [0.1, 0.1, ...Array(10).fill(0.1), ...ramp(0.1, 1.1, 8)]);
     expect(ev).toEqual(['ignite', 'release']);
   });
-  it('slow open to relaxed (0.8) never releases', () => {
+  it('slow open to relaxed (0.8, angle 40) never releases, even after 5 s', () => {
+    // Updated for B1: rFullMin fell to 0.6, so openness alone saturates at r 0.75; the angle guard keeps a relaxed hand burning.
     const p = createPinch();
-    const ev = run(p, [0.1, 0.1, ...ramp(0.1, 0.8, 90), ...Array(90).fill(0.8)]);
+    const ev = run(p, [0.1, 0.1, ...ramp(0.1, 0.75, 90), ...Array(150).fill(0.75)], 0, 33, (i) => Math.min(40, i));
+    expect(ev).toEqual(['ignite']);
+  });
+  it('L-shape at r 0.75 (angle 90) releases', () => {
+    const p = createPinch();
+    const ev = run(p, [0.1, 0.1, ...ramp(0.1, 0.75, 30), ...Array(20).fill(0.75)], 0, 33, (i) => (i < 30 ? 10 + i : 90));
+    expect(ev).toEqual(['ignite', 'release']);
+  });
+  it('relaxed hand at angle 35-45 held 5 s does not release', () => {
+    const p = createPinch(), g = rng(7);
+    const rs = [0.1, 0.1, ...ramp(0.1, 0.75, 20), ...Array(150).fill(0.75)];
+    const ev = run(p, rs, 0, 33, () => 40 + gauss(g) * 2);
+    expect(ev).toEqual(['ignite']);
+  });
+  it('angle spike for one frame (< hold time) does not release', () => {
+    const p = createPinch();
+    const ev = run(p, [0.1, 0.1, ...Array(10).fill(0.75), 0.75, ...Array(10).fill(0.75)], 0, 33, (i) => (i === 12 ? 100 : 40));
+    expect(ev).toEqual(['ignite']);
+  });
+  it('touching fingers with a wide ray angle (OK sign) do not release', () => {
+    const p = createPinch();
+    const ev = run(p, [0.1, 0.1, ...Array(40).fill(0.12)], 0, 33, () => 80);
     expect(ev).toEqual(['ignite']);
   });
   it('after release, fingers must close again to re-ignite', () => {
@@ -54,8 +76,8 @@ describe('pinch machine', () => {
   it('calibration lets a stiff hand (max r 0.8) reach fully open', () => {
     const p = createPinch();
     run(p, [0.1, 0.1, ...Array(80).fill(0.8)]); // 2.6 s of data
-    expect(p.rFull).toBeCloseTo(0.95, 2); // clamped floor
-    expect(p.openness).toBeGreaterThan(0.6);
+    expect(p.rFull).toBeLessThan(0.86); // seeded at 0.85, decays toward 0.92 x max r (60 s half-life), floor 0.6
+    expect(p.openness).toBeGreaterThan(0.85);
   });
   it('coasting frames change nothing', () => {
     const p = createPinch();
@@ -90,6 +112,17 @@ describe('pinch gesture over the pipeline', () => {
     });
     expect(outs[0]).toEqual(['ignite', 'release']);
     expect(outs[1]).toEqual(outs[0]);
+  });
+  it('L-shape at r 0.75 releases through the pipeline; relaxed 40 deg hand held 5 s does not', () => {
+    const go = (angle: number, hold: number) => {
+      const s = setup();
+      for (let k = 0; k < 6; k++) s.frame([withRays(synthHand(0.5, 0.5, 0.2, 0.08), 0.08, 10)]);
+      for (let i = 0; i < 30; i++) { const q = i / 29; s.frame([withRays(synthHand(0.5, 0.5, 0.2, 0.08), 0.08 + 0.67 * q, 10 + (angle - 10) * q)]); }
+      for (let i = 0; i < hold; i++) s.frame([withRays(synthHand(0.5, 0.5, 0.2, 0.75), 0.75, angle)]);
+      return types(s.ev);
+    };
+    expect(go(90, 20)).toEqual(['ignite', 'release']);
+    expect(go(40, 150)).toEqual(['ignite']);
   });
   it('two hands are independent', () => {
     const s = setup();

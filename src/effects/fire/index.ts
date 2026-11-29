@@ -54,7 +54,7 @@ export function createFire(): Effect & {
       const e = emitters[i];
       const cx = (e.a[0] + e.b[0]) / 2, cy = (e.a[1] + e.b[1]) / 2;
       const up = e.radius * 1.4 / (parts ? parts.sim.aspect[1] : 1);
-      light.set([cx, cy + up, params.lightRadius * (e.radius * 2.5 + 0.04), 1], i * 4);
+      light.set([cx, cy + up, params.lightRadius * e.radius, 1], i * 4);
     }
   }
 
@@ -118,7 +118,7 @@ export function createFire(): Effect & {
           .tex('uBloom', b.bloom.tex).tex('uWide', b.wide.tex)
           .f('uScalarTexel', ...P.sim.scalars.texel).f('uAspect', ...P.sim.aspect)
           .f('uHaze', params.haze).f('uHazePx', K.hazeMaxPx * short / K.hazeRefPx)
-          .f('uBloomK', params.bloom).f('uLight', params.light).f('uFire', 1)
+          .f('uBloomK', params.bloom).f('uBloomThresh', params.bloomThresh).f('uLight', params.light).f('uFire', 1)
           .i('uLights', lightCount).v4('uLight4', light);
       } else {
         c.use().tex('uScene', t.scene.tex).f('uFire', 0);

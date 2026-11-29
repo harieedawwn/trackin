@@ -4,7 +4,7 @@ Web theo dõi bàn tay bằng camera và tạo hiệu ứng theo cử chỉ. Hi�
 
 - Chạm hai ngón: lửa bùng lên.
 - Mở dần: lửa cháy to hơn.
-- Mở hết cỡ: quả cầu lửa bay lên rồi tan.
+- Mở hết cỡ (dang ngón cái và ngón trỏ thành chữ L): quả cầu lửa bay lên rồi tan.
 
 Hình ảnh camera chỉ được xử lý trên máy, không gửi đi đâu.
 

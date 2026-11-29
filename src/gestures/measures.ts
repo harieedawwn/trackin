@@ -3,6 +3,8 @@ import { PINCH as P } from './params';
 
 export interface PinchMeasures {
   handSize: number; gap: number; r: number; openness: number;
+  /** Degrees between thumb ray 2->4 and index ray 5->8 (3D, world). */
+  angle: number;
   /** openness change per second (One Euro derivative). */
   dOpen: number;
   /** Midpoint of thumb tip (4) and index tip (8), px. */
@@ -26,6 +28,15 @@ export function handSize(world: ArrayLike<number>): number {
   return (dist3(world, 0, 5) + dist3(world, 0, 17) + dist3(world, 5, 17)) / 3;
 }
 
+/** Angle in degrees between ray a0->a1 and ray b0->b1 (world coords). */
+export function rayAngle(w: ArrayLike<number>, a0: number, a1: number, b0: number, b1: number): number {
+  const ux = w[a1 * 3] - w[a0 * 3], uy = w[a1 * 3 + 1] - w[a0 * 3 + 1], uz = w[a1 * 3 + 2] - w[a0 * 3 + 2];
+  const vx = w[b1 * 3] - w[b0 * 3], vy = w[b1 * 3 + 1] - w[b0 * 3 + 1], vz = w[b1 * 3 + 2] - w[b0 * 3 + 2];
+  const n = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz);
+  if (n < 1e-9) return 0;
+  return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / n))) * 180 / Math.PI;
+}
+
 /** Pure measures for one frame (no derivative). */
 export function pinchRaw(world: ArrayLike<number>, screen: ArrayLike<number>, rFull = P.rFull) {
   const size = handSize(world);
@@ -34,7 +45,7 @@ export function pinchRaw(world: ArrayLike<number>, screen: ArrayLike<number>, rF
   const openness = smoothstep(P.rTouchOff, rFull, r);
   const anchor: [number, number] = [(screen[12] + screen[24]) / 2, (screen[13] + screen[25]) / 2];
   const seg: [number, number, number, number] = [screen[12], screen[13], screen[24], screen[25]];
-  return { handSize: size, gap, r, openness, anchor, seg };
+  return { handSize: size, gap, r, openness, angle: rayAngle(world, 2, 4, 5, 8), anchor, seg };
 }
 
 /** Stateful per-hand measures that also yield dOpen/dt. */

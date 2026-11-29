@@ -20,7 +20,6 @@ No gradients, neon, glow, bloom or coloured shadows on UI. No frosted glass / `b
   --paper: oklch(0.95 0.012 80);   /* text */
   --muted: oklch(0.72 0.015 70);
   --ember: oklch(0.70 0.180 48);   /* the only static accent: primary button, focus ring, active switch */
-  --live:  var(--ember);           /* set from JS = current fire colour (blackbody LUT) */
   --danger:oklch(0.66 0.170 28);
   --r-1: 3px; --r-2: 6px; --r-sheet: 12px;
   --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:40px; --s-7:64px;

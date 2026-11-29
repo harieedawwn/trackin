@@ -32,6 +32,8 @@ export interface Tracker {
   init(onProgress?: (fraction: number) => void): Promise<void>;
   /** Runs on the exact frame that was uploaded to the video texture. */
   process(frame: HTMLVideoElement, timestampMs: number): RawHand[];
+  /** T2: fresh palm detection on one frame (IMAGE mode, own landmarker, created lazily). Absent on trackers that cannot. */
+  detectImage?(frame: HTMLVideoElement): RawHand[];
   readonly delegate: string;
   dispose(): void;
 }

@@ -1,6 +1,7 @@
 import { mapPoint, type CoverFit } from '../camera/cover-fit';
 import { createOneEuro, type OneEuroParams } from './filters/one-euro';
-import { createHandIdentity, type Track } from './hand-id';
+import { dedupeHands } from './dedupe';
+import { createHandIdentity, coastTravel, type Track } from './hand-id';
 import { SMOOTH_PRESETS, SMOOTH_DEFAULT, type SmoothPreset } from './params';
 import { createPinchMeasures, type PinchMeasures } from '../gestures/measures';
 import type { RawHand, TrackedHand } from './types';
@@ -25,9 +26,9 @@ export function createPipeline() {
     return (i: number) => (isTip(i) ? tip : base);
   };
 
-  function process(raw: RawHand[], fit: CoverFit, sw: number, sh: number, t: number): PipelineOut {
+  function process(rawIn: RawHand[], fit: CoverFit, sw: number, sh: number, t: number): PipelineOut {
     const diag = Math.hypot(sw, sh);
-    const screens = raw.map((h) => {
+    const screensIn = rawIn.map((h) => {
       const out = new Float32Array(63);
       for (let k = 0; k < 21; k++) {
         const [x, y] = mapPoint(fit, h.landmarks[k * 3], h.landmarks[k * 3 + 1]);
@@ -36,6 +37,9 @@ export function createPipeline() {
       }
       return out;
     });
+    // One physical hand can come back twice: keep the higher score.
+    const keep = rawIn.length > 1 ? dedupeHands(rawIn.map((h, i) => ({ pts: screensIn[i], score: h.score }))) : rawIn.map((_, i) => i);
+    const raw = keep.map((i) => rawIn[i]), screens = keep.map((i) => screensIn[i]);
     const res = ident.update(raw.map((h, i) => ({ handedness: h.handedness, pts: screens[i] })), t, diag);
     const hands: PipelineHand[] = [];
     for (const { track, det, jumped } of res.matched) {
@@ -67,8 +71,8 @@ export function createPipeline() {
   }
 
   function coast(last: PipelineHand, tr: Track, t: number): PipelineHand {
-    const dt = Math.max(0, t - tr.lastT);
-    const dx = tr.vx * dt * 0.5, dy = tr.vy * dt * 0.5; // decaying velocity ~ half the linear travel
+    const dt = Math.min(Math.max(0, t - tr.lastT), tr.coastMs);
+    const dx = coastTravel(tr.vx, dt), dy = coastTravel(tr.vy, dt); // constant velocity with decay
     const s = new Float32Array(last.screen);
     for (let k = 0; k < 21; k++) { s[k * 3] += dx; s[k * 3 + 1] += dy; }
     return { ...last, screen: s, coasting: true, t, pinch: { ...last.pinch, anchor: [last.pinch.anchor[0] + dx, last.pinch.anchor[1] + dy] } };
@@ -76,6 +80,8 @@ export function createPipeline() {
 
   return {
     process,
+    /** A fast-moving hand is currently missing from detections (T2 trigger). */
+    fastLost: () => ident.fastLost(),
     setPreset(p: SmoothPreset) { preset = p; },
     get preset() { return preset; },
     get resets() { return resetCount; },

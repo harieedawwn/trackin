@@ -68,3 +68,29 @@ describe('One Euro (scale aware)', () => {
     expect(o).toBeGreaterThan(99);
   });
 });
+
+describe('T5 slow-motion trailing', () => {
+  for (const dt of FPS) for (const sc of SCALES) {
+    it(`balanced @${(1000 / dt).toFixed(0)}fps hand ${sc}px: lag at 1 size/s <= 30 ms (was ~59), at 0.5 size/s <= 125 ms (was ~145), jitter still >= 55%`, () => {
+      const P = SMOOTH_PRESETS.balanced.screen;
+      expect(lagMs(P, sc, dt, 1)).toBeLessThanOrEqual(30);
+      expect(lagMs(P, sc, dt, 0.5)).toBeLessThanOrEqual(125);
+      expect(jitter(P, sc, dt)).toBeGreaterThanOrEqual(0.55);
+    });
+  }
+  it('a slow drift with jitter keeps most of the still-hand smoothing at 0.3 size/s and beats the old filter at 1 size/s', () => {
+    const P = SMOOTH_PRESETS.balanced.screen, scale = 200, dtMs = 1000 / 30;
+    const sd = (a: number[]) => { const m = a.reduce((x, y) => x + y, 0) / a.length; return rms(a.map((v) => v - m)); };
+    const cut = (pp: typeof P, speed: number) => {
+      const r = rng(11), f = createOneEuro(1), res: number[] = [], raw: number[] = [];
+      for (let i = 0; i < 900; i++) {
+        const base = speed * scale * i * dtMs / 1000, v = base + gauss(r) * 0.012 * scale;
+        const o = f.filter([v], i * dtMs, pp, scale)[0];
+        if (i > 60) { res.push(o - base); raw.push(v - base); }
+      }
+      return 1 - sd(res) / sd(raw); // std around the mean: constant lag is not jitter
+    };
+    expect(cut(P, 0.3)).toBeGreaterThanOrEqual(0.45);
+    expect(cut(P, 1)).toBeGreaterThan(cut({ ...P, slowHigh: undefined }, 1));
+  });
+});

@@ -23,8 +23,8 @@ export const FIRE_GROUPS = {
   },
   look: {
     exposure: [0.8, 0.1, 4, 0.01], tempScale: [1, 0.6, 1.6, 0.01], sootDark: [1.2, 0, 10, 0.05],
-    haze: [1, 0, 3, 0.01], light: [2.4, 0, 8, 0.05], lightRadius: [1.1, 0.2, 4, 0.01],
-    bloom: [0.55, 0, 3, 0.01], dither: [1, 0, 2, 0.01],
+    haze: [1, 0, 3, 0.01], light: [0.35, 0, 1, 0.01], lightRadius: [14, 2, 40, 0.5],
+    bloom: [0.55, 0, 3, 0.01], bloomThresh: [0.5, 0, 3, 0.01], dither: [1, 0, 2, 0.01],
   },
   embers: {
     emberRate: [14, 0, 200, 1], emberLife: [1.3, 0.2, 4, 0.01], emberSize: [1.6, 0.5, 6, 0.1],
@@ -59,7 +59,7 @@ export const FIRE_PRESETS: Record<'candle' | 'campfire' | 'torch', Partial<FireP
   campfire: {},
   torch: {
     radFull: 0.55, fuelFull: 16, tempFull: 1.45, liftFull: 0.8, vorticity: 32, turbulence: 1.3,
-    buoyancy: 2.4, sootYield: 0.35, sootDark: 3, emberRate: 60, relEmbers: 140, light: 4,
+    buoyancy: 2.4, sootYield: 0.35, sootDark: 3, emberRate: 60, relEmbers: 140, light: 0.5,
   },
 };
 export type PresetName = keyof typeof FIRE_PRESETS;

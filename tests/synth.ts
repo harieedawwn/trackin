@@ -36,3 +36,18 @@ export function synthHand(cx: number, cy: number, size: number, ratio: number, h
   }
   return { handedness, score: 0.9, landmarks: lm, world: wl };
 }
+
+/**
+ * Rewrites the world joints 2,4,5,8 so that |thumb tip - index tip| = ratio * handSize (0.2 m) and the angle between
+ * the thumb ray 2->4 and the index ray 5->8 is exactly `angleDeg`. Screen landmarks are left alone.
+ */
+export function withRays(h: RawHand, ratio: number, angleDeg: number): RawHand {
+  const wl = new Float32Array(h.world);
+  const set = (i: number, x: number, y: number, z = 0) => { wl[i * 3] = x; wl[i * 3 + 1] = y; wl[i * 3 + 2] = z; };
+  const gap = ratio * 0.2, a = angleDeg * Math.PI / 180, L = 0.07;
+  set(5, 0.02, -0.05); set(8, 0.02, -0.13); // index ray points up
+  const t4: [number, number] = [0.02 - gap, -0.13]; // thumb tip left of the index tip at the requested gap
+  set(4, t4[0], t4[1]);
+  set(2, t4[0] + L * Math.sin(a), t4[1] + L * Math.cos(a)); // ray 2->4 = (-sin a, -cos a), rotated by `a` from "up"
+  return { ...h, world: wl };
+}

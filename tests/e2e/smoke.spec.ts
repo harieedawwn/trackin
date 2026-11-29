@@ -69,3 +69,33 @@ test('auto mode benchmarks main vs worker and the panel shows latency numbers', 
   expect(copied.fps).toBeTruthy();
   expect(copied.camera.width).toBeGreaterThan(0);
 });
+
+test('start screen is minimal: trackin + button only, no demo fire, no gesture strip', async ({ page }) => {
+  await page.goto('/trackin/');
+  await expect(page.locator('#s-start .brand')).toHaveText('trackin');
+  await expect(page.locator('#btn-start')).toHaveText('Bật camera');
+  const visibleText = await page.evaluate(() => (document.getElementById('s-start') as HTMLElement).innerText.replace(/\s+/g, ' ').trim());
+  expect(visibleText).toBe('trackin Bật camera');
+  expect(await page.locator('.gestures, #privacy, #title, #readouts, #snap').count()).toBe(0);
+  expect(await page.title()).toBe('trackin');
+});
+
+test('effect switcher: hidden with one effect, one segment per registered effect with two, persisted', async ({ page }) => {
+  await page.goto('/trackin/');
+  await expect(page.locator('#switcher')).toBeHidden();
+  const out = await page.evaluate(async () => {
+    const url = '/trackin/src/app/switcher.ts'; // variable: TypeScript must not resolve the dev-server URL
+    const { createSwitcher } = await import(/* @vite-ignore */ url);
+    const host = document.createElement('div'); host.id = 'sw-test'; document.body.append(host);
+    const picked: string[] = [];
+    const sw = createSwitcher(host, { ids: ['fire', 'bubble'], onPick: (id: string) => picked.push(id) });
+    const labels = [...host.querySelectorAll('button')].map((b) => b.textContent);
+    (host.querySelector('[data-effect="bubble"]') as HTMLButtonElement).click();
+    return { visible: sw.visible, labels, picked, current: sw.current, pressed: [...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed')), stored: localStorage.getItem('trackin.settings') };
+  });
+  expect(out.visible).toBe(true);
+  expect(out.labels).toEqual(['Lửa', 'Bong bóng']);
+  expect(out.picked).toEqual(['bubble']);
+  expect(out.pressed).toEqual(['false', 'true']);
+  expect(out.stored ?? '').toContain('"effect":"bubble"');
+});

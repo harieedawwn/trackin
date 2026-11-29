@@ -23,7 +23,12 @@ interface Job { ts: number; seq: number; captureMs: number; sentAt: number; uplo
  * result, so the frame drawn is the frame inferred). `auto` benchmarks both for ~1.5 s each after the
  * camera starts, remembers the winner per camera, and falls back to main.
  */
-export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof createVideoTexture>, sink: Sink) {
+export interface DriverOpts {
+  /** T2 trigger: true while a fast-moving hand is missing from the detections. */
+  wantReacquire?: () => boolean;
+}
+
+export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof createVideoTexture>, sink: Sink, opts: DriverOpts = {}) {
   let tracker: Tracker | null = null;
   let worker: Worker | null = null;
   let workerReady = false, workerFailed = false;
@@ -37,6 +42,9 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
   let note = '';
   let benchNote = '';
   let benchRun = 0;
+  // T2 second-chance palm detection (main thread only): tries, hits (found a hand the VIDEO tracker missed), mean ms.
+  let reacquireOn = false;
+  const reacq = { tries: 0, hits: 0, ms: 0 };
   let phase: { which: BenchMode; calls: number; results: number; ages: number[]; start: number } | null = null;
 
   const track = (d: number) => { live += d; maxLive = Math.max(maxLive, live); if (import.meta.env.DEV && live > TRACKING.maxVideoFrames) throw new Error('too many VideoFrames: ' + live); };
@@ -166,7 +174,13 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
         const [vw, vh] = frameSize(video);
         const slot = vtex.upload(video, vw, vh);
         const t1 = performance.now();
-        const raw = tracker.process(video, mono);
+        let raw = tracker.process(video, mono);
+        if (reacquireOn && raw.length < TRACKING.numHands && tracker.detectImage && opts.wantReacquire?.()) {
+          const r0 = performance.now();
+          const extra = tracker.detectImage(video); // duplicates of hands already in `raw` are dropped by the pipeline's dedupe
+          if (extra.length || reacq.tries) { reacq.tries++; reacq.ms = reacq.ms * 0.8 + (performance.now() - r0) * 0.2; if (extra.length > raw.length) reacq.hits++; }
+          if (extra.length) raw = raw.concat(extra);
+        }
         const ms = performance.now() - t1;
         inferMs = inferMs * 0.8 + ms * 0.2;
         deliver('main', slot, raw, mediaTimeMs, { captureMs, vw, vh, uploadMs: t1 - t0, inferMs: ms });
@@ -177,6 +191,8 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
       }
     },
     bench,
+    setReacquire(on: boolean) { reacquireOn = on; },
+    get reacq() { return reacq; },
     /** Forget the saved choice's effect and measure again for this camera. */
     rebench(key: string) { window.Boot?.store.set(STORE_KEY, {}); return bench(key); },
     async setMode(m: Mode) { mode = m; lags.length = 0; benchRun++; phase = null; if (m === 'worker') { workerFailed = false; note = ''; } if (m === 'auto') { benchNote = ''; } await select(m === 'auto' ? 'main' : undefined); },

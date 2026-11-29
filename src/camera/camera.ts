@@ -83,6 +83,7 @@ export function createCamera(video: HTMLVideoElement) {
     /** Front camera is mirrored on screen. */
     get mirror() { return facing === 'user'; },
     get active() { return !!stream; },
+    get track() { return stream?.getVideoTracks()[0] ?? null; },
     async toggle() { return start(facing === 'user' ? 'environment' : 'user'); },
   };
 }

@@ -5,26 +5,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0b0a">
-<meta name="description" content="Lửa trong tay: hiệu ứng lửa giữa ngón cái và ngón trỏ, chạy ngay trên camera của bạn.">
+<meta name="description" content="trackin: hiệu ứng theo cử chỉ tay, chạy ngay trên camera của bạn.">
 <link rel="icon" href="/trackin/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/trackin/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/trackin/icons/apple-touch-icon.png">
 <link rel="manifest" href="/trackin/manifest.webmanifest">
-<title>trackin · Lửa trong tay</title>
+<title>trackin</title>
 </head>
 <body>
 <div id="app">
-  <canvas id="snap" aria-hidden="true"></canvas>
   <canvas id="gl"></canvas>
   <video id="cam" playsinline muted autoplay></video>
 
-  <section class="screen" id="s-start">
-    <div class="wordmark" id="mark-start"></div>
+  <section class="screen opaque" id="s-start">
     <div class="start-copy">
-      <h1 class="display" id="title"></h1>
-      <ul class="gestures" id="gesture-strip"></ul>
+      <div class="brand" id="mark-start"></div>
       <button id="btn-start" class="primary" type="button"></button>
-      <p class="privacy" id="privacy"></p>
     </div>
   </section>
 
@@ -54,10 +50,7 @@
         <button id="btn-switch" class="icon" type="button" hidden></button>
       </div>
     </div>
-    <div class="hud-bottom">
-      <div id="readouts" class="readouts"></div>
-      <ul class="gestures small" id="run-strip" hidden></ul>
-    </div>
+    <div class="effect-switch" id="switcher" hidden></div>
   </div>
 
   <div class="scrim" id="scrim" hidden></div>

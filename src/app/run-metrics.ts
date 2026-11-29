@@ -6,14 +6,14 @@ import type { FrameInfo } from '../camera/frame-source';
 export const METRICS = { bench: new URLSearchParams(location.search).has('bench'), logEveryMs: 1000 };
 
 export function createRunMetrics() {
-  const cam = createRate(), track = createRate(), render = createRate();
+  const cam = createRate(), track = createRate(), render = createRate(), lostFast = createRate();
   const upload = createSeries(), infer = createSeries(), pipeline = createSeries(), draw = createSeries(), age = createSeries(), trail = createSeries();
   let ageSource: FrameInfo['source'] = 'callback';
   const r1 = (x: number) => +x.toFixed(1);
   const pair = (s: ReturnType<typeof createSeries>) => ({ p50: r1(s.p50), p95: r1(s.p95) });
 
   return {
-    cam, track, render,
+    cam, track, render, lostFast,
     upload, infer, pipeline, draw, age, trail,
     setAgeSource(s: FrameInfo['source']) { ageSource = s; },
     get ageSource() { return ageSource; },
@@ -21,7 +21,7 @@ export function createRunMetrics() {
     snapshot(extra: Record<string, unknown>) {
       return {
         t: Math.round(performance.now()),
-        fps: { camera: r1(cam.value), tracking: r1(track.value), render: r1(render.value) },
+        fps: { camera: r1(cam.value), tracking: r1(track.value), render: r1(render.value), lostWhileMoving: r1(lostFast.value) },
         ms: { upload: pair(upload), inference: pair(infer), pipeline: pair(pipeline), render: pair(draw), displayAge: pair(age) },
         displayAgeFrom: ageSource,
         trailError: pair(trail), // mean raw<->filtered distance, in hand sizes

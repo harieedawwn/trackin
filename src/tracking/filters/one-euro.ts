@@ -13,6 +13,12 @@ export interface OneEuroParams {
   speedFloor?: number;
   /** Lag compensation gate (sizes/s): 0 below `compLow`, full above `compHigh`. comp = 0 turns it off. */
   compLow?: number; compHigh?: number; comp?: number;
+  /**
+   * Slow-motion compensation (T5): a second, heavily smoothed derivative (`slowCutoff` Hz) gates the same lead from
+   * `slowLow` to `slowHigh` sizes/s. Frame noise averages out of it, a steady slow move does not, so slow trailing
+   * is compensated without amplifying still-hand jitter. Off when slowHigh is unset.
+   */
+  slowLow?: number; slowHigh?: number; slowCutoff?: number;
 }
 
 const alpha = (cutoff: number, dt: number) => {
@@ -26,7 +32,7 @@ const smooth = (e0: number, e1: number, x: number) => {
 
 /** Filters N independent channels (e.g. 63 landmark values) with one shared timeline. */
 export function createOneEuro(n: number) {
-  const x = new Float32Array(n), dx = new Float32Array(n), prev = new Float32Array(n);
+  const x = new Float32Array(n), dx = new Float32Array(n), ds = new Float32Array(n), prev = new Float32Array(n);
   let lastT = -1, init = false;
   return {
     /**
@@ -35,7 +41,7 @@ export function createOneEuro(n: number) {
      */
     filter(input: ArrayLike<number>, tMs: number, p: OneEuroParams | ((i: number) => OneEuroParams), scale = 1, out = new Float32Array(n)): Float32Array {
       if (!init) {
-        for (let i = 0; i < n; i++) { x[i] = prev[i] = input[i]; dx[i] = 0; out[i] = input[i]; }
+        for (let i = 0; i < n; i++) { x[i] = prev[i] = input[i]; dx[i] = 0; ds[i] = 0; out[i] = input[i]; }
         init = true; lastT = tMs;
         return out;
       }
@@ -47,13 +53,17 @@ export function createOneEuro(n: number) {
         const d = (input[i] - prev[i]) / dt / sc; // sizes/s
         prev[i] = input[i];
         dx[i] += alpha(q.dCutoff, dt) * (d - dx[i]);
+        if (q.slowHigh) ds[i] += alpha(q.slowCutoff ?? 2, dt) * (d - ds[i]);
         const speed = Math.max(0, Math.abs(dx[i]) - (q.speedFloor ?? 0));
         const cutoff = q.minCutoff + q.beta * speed;
         x[i] += alpha(cutoff, dt) * (input[i] - x[i]);
         let o = x[i];
         if (q.comp) {
-          const gate = smooth(q.compLow ?? 0.8, q.compHigh ?? 2, Math.abs(dx[i])) * q.comp;
-          const lead = dx[i] * sc / (2 * Math.PI * cutoff) * gate; // derivative x filter delay
+          // Fast gate leads with the fast derivative; below it the slow gate leads with the smooth one (no noise toggling).
+          const gS = q.slowHigh ? smooth(q.slowLow ?? 0.4, q.slowHigh, Math.abs(ds[i])) : 0;
+          const gF = smooth(q.compLow ?? 0.8, q.compHigh ?? 2, Math.abs(dx[i]));
+          const v = (gF * dx[i] + (1 - gF) * gS * ds[i]) * q.comp;
+          const lead = v * sc / (2 * Math.PI * cutoff); // derivative x filter delay
           const gap = input[i] - x[i];
           // clamp: only toward the raw sample and never beyond it
           o += lead * gap > 0 ? (Math.abs(lead) < Math.abs(gap) ? lead : gap) : 0;

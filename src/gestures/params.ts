@@ -2,8 +2,8 @@
 export const PINCH = {
   rTouchOn: 0.18,
   rTouchOff: 0.26,
-  /** Default "fully open" r before calibration exists. */
-  rFull: 1.25,
+  /** Default "fully open" r; also seeds the calibration so rFull moves continuously (no jump after a warm-up). */
+  rFull: 0.85,
   /** One Euro for openness derivative. */
   openCutoff: 3, openBeta: 0, openDCutoff: 2,
   /** Below this handSize (m) world data is treated as noisy and the MCP fallback is used. */
@@ -16,13 +16,19 @@ export const PINCH_SM = {
   confirmFrames: 2,
   /** Flame birth time before BURNING accepts a release (ms). */
   igniteMs: 200,
-  /** Release: openness >= fullOpen held fullHoldMs, or openness >= flickOpen with dOpen/dt >= flickRate (1/s). */
+  /**
+   * Release: held fullHoldMs of (A) openness >= fullOpen with thumb/index angle >= fullMinAngle (when known),
+   * or (B) thumb ray 2->4 vs index ray 5->8 angle >= openAngle (L-shape) with r >= angleMinR;
+   * or openness >= flickOpen with dOpen/dt >= flickRate (1/s).
+   * A webcam world r for a fully spread hand is only ~0.7-0.85, so the angle is the reliable cue.
+   */
   fullOpen: 0.97, fullHoldMs: 120,
+  openAngle: 65, fullMinAngle: 50, angleMinR: 0.45,
   flickOpen: 0.85, flickRate: 4,
   /** Time constant (ms) of the openness derivative used for the flick. */
   dOpenTauMs: 60,
   /** Per-hand rolling max of r, used to seed rFull. */
-  calHalfLifeMs: 10000, calMinMs: 2000, calFactor: 0.92, rFullMin: 0.95, rFullMax: 1.6,
+  calHalfLifeMs: 60000, calFactor: 0.92, rFullMin: 0.6, rFullMax: 1.6,
   /** Hand velocity window for the release velocity (ms). */
   velWindowMs: 80,
 };

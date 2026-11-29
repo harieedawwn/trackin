@@ -128,7 +128,7 @@ Done when:
 Model: Sonnet 5.5 · medium — clear checklist, testable
 Deploy: yes · Screenshots: ≤2
 
-## P8 · Sửa lửa, tracking nhanh hơn, UI tối giản [TODO]
+## P8 · Sửa lửa, tracking nhanh hơn, UI tối giản [DONE]
 User report 29/11: phone OK (a bit laggy); on desktop the fire never releases at full spread and keeps growing; the whole picture turns white-yellow; two identical readouts for one hand; wants faster tracking for quick moves on a cheap laptop webcam; wants a minimal UI with only `trackin`.
 Read: docs/DESIGN.md (Concept, Start screen, Run screen HUD), docs/spec/gesture.md, docs/spec/tracking.md#smoothing, src/gestures/*, src/tracking/*, src/effects/fire/params.ts + render.ts (scene light, bloom), src/app/*
 Do:

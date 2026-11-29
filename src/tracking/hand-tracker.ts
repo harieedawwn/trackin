@@ -31,12 +31,14 @@ export { fetchWithProgress };
 
 export function createHandTracker(): Tracker {
   let landmarker: HandLandmarker | null = null;
+  let imageLm: HandLandmarker | null = null, imageBusy = false;
   let delegate = '-';
+  let kept: { vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>; model: Uint8Array } | null = null;
 
-  async function create(vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>, model: Uint8Array, d: 'GPU' | 'CPU') {
+  async function create(vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>, model: Uint8Array, d: 'GPU' | 'CPU', mode: 'VIDEO' | 'IMAGE' = 'VIDEO') {
     return HandLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetBuffer: model, delegate: d },
-      runningMode: 'VIDEO',
+      baseOptions: { modelAssetBuffer: model.slice(), delegate: d },
+      runningMode: mode,
       numHands: P.numHands,
       minHandDetectionConfidence: P.minDetectionConfidence,
       minHandPresenceConfidence: P.minPresenceConfidence,
@@ -50,6 +52,7 @@ export function createHandTracker(): Tracker {
     async init(onProgress) {
       const model = await fetchWithProgress(base + P.modelPath, onProgress);
       const vision = await FilesetResolver.forVisionTasks(base + P.wasmPath);
+      kept = { vision, model };
       try {
         landmarker = await create(vision, model, 'GPU');
         delegate = 'GPU';
@@ -62,6 +65,17 @@ export function createHandTracker(): Tracker {
       if (!landmarker) return [];
       return toRawHands(landmarker.detectForVideo(video, ts));
     },
-    dispose() { landmarker?.close(); landmarker = null; },
+    detectImage(video) {
+      // The second landmarker is created in the background on first use; until it exists the call returns nothing.
+      if (!imageLm) {
+        if (!imageBusy && kept) {
+          imageBusy = true;
+          create(kept.vision, kept.model, delegate === 'CPU' ? 'CPU' : 'GPU', 'IMAGE').then((l) => { imageLm = l; }).catch(() => { /* stays off */ });
+        }
+        return [];
+      }
+      return toRawHands(imageLm.detect(video));
+    },
+    dispose() { landmarker?.close(); imageLm?.close(); landmarker = null; imageLm = null; kept = null; },
   };
 }

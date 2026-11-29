@@ -28,7 +28,7 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D uScene, uScalars, uEmit, uBloom, uWide;
 uniform vec2 uScale, uOffset; uniform float uMirror;
 uniform vec2 uRes, uScalarTexel, uAspect;
-uniform float uHaze, uHazePx, uBloomK, uLight, uTime, uDither, uFire;
+uniform float uHaze, uHazePx, uBloomK, uBloomThresh, uLight, uTime, uDither, uFire;
 uniform int uLights; uniform vec4 uLight4[MAXE]; // pos.xy uv, radius S, strength
 vec2 sceneUv(vec2 uv){
   vec2 s = vec2(uv.x, 1.0 - uv.y);
@@ -50,21 +50,24 @@ void main(){
     vec2 wob = vec2(sin(uv.y * 90.0 + uTime * 11.0), cos(uv.x * 70.0 - uTime * 9.0)) * min(heat, 1.0) * 0.35;
     vec2 off = clamp(vec2(tx, ty) * 3.0 + wob, -1.0, 1.0) * uHazePx * uHaze / uRes;
     base = texture(uScene, sceneUv(uv + off)).rgb;
-    // Scene light: colour and flicker sampled from the widest bloom level at each flame; 1/(1+(d/R)^2) falloff.
+    // Scene light: hue/flicker sampled from the widest bloom level at each flame. Compact falloff (exactly 0 at the
+    // radius), so only the surroundings of the flame are lit; the added luminance is capped at uLight (~ +35%).
     vec3 L = vec3(0.0);
     for (int i = 0; i < MAXE; i++) {
       if (i >= uLights) break;
       vec3 c = texture(uWide, uLight4[i].xy).rgb;
+      float m = max(max(c.r, c.g), max(c.b, 1e-4));
       vec2 d = (uv - uLight4[i].xy) * uAspect;
-      float q = dot(d, d) / (uLight4[i].z * uLight4[i].z);
-      L += c * uLight4[i].w / (1.0 + q);
+      float f = 1.0 - smoothstep(0.0, 1.0, length(d) / uLight4[i].z);
+      L += (c / m) * min(1.0, m * 4.0) * (f * f) * uLight4[i].w;
     }
-    L *= uLight;
-    vec3 lit = base + base * L * 2.2 + L * 0.04;
+    L = min(L, vec3(1.0)) * uLight;
+    vec3 lit = base * (1.0 + L);
     base = lit / (1.0 + max(lit - 1.0, 0.0)); // soft shoulder, never clips hard
     vec4 em = texture(uEmit, uv);
     base *= 1.0 - em.a;
-    vec3 fire = em.rgb + texture(uBloom, uv).rgb * uBloomK;
+    // Bloom only above a threshold: the faint wide halo never lifts the picture around the flame.
+    vec3 fire = em.rgb + max(texture(uBloom, uv).rgb - uBloomThresh, 0.0) * uBloomK;
     vec3 m = pow(aces(fire), vec3(1.0 / 2.2));
     base = 1.0 - (1.0 - base) * (1.0 - m);
   } else {

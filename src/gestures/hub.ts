@@ -28,7 +28,7 @@ export function createPinchGesture(emit: Emit): Gesture {
         s.trail.push({ t, x: ax, y: ay });
         while (s.trail.length > 2 && t - s.trail[0].t > M.velWindowMs) s.trail.shift();
         s.r = h.pinch.r;
-        const ev = s.m.update({ r: h.pinch.r, t, coasting: h.coasting });
+        const ev = s.m.update({ r: h.pinch.r, angle: h.pinch.angle, t, coasting: h.coasting });
         if (ev === 'ignite') { s.live = true; emit({ type: 'ignite', handId: h.id }); }
         else if (ev === 'release') { s.live = false; emit({ type: 'release', handId: h.id, pos: [ax, ay], vel: velocity(s) }); }
         if (s.live) {
