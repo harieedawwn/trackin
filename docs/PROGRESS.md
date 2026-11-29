@@ -97,5 +97,8 @@ Append-only. Newest entry at the bottom. Keep the "Next" line as the last line.
 - Gotchas: the soak must not run while rebuilding dist. `PW_CHROMIUM=/opt/pw-browsers/chromium` is needed here. Vite config imports `./scripts/sw-plugin` without extension (tsc forbids `.ts`), which prints a harmless warning; silence with `VITE_CONFIG_NATIVE_IGNORE_WARNING=true`. After deploy, a new build installs a new worker on the next load, and the page it controls updates on the visit after.
 - **User checkpoint**: open the deployed link once online, then airplane mode and reopen; report anything stale or tier/rotation oddities in INBOX.
 
-Next: P7b (device tuning from real-device INBOX) or backlog
+## Manager review · 29/11 user feedback
+- Desktop: fire never releases (rFullMin 0.95 above webcam full-spread r), whole frame washes out (scene light), duplicate hand (two identical readouts). Wants faster tracking on a cheap webcam, a minimal UI (`trackin` only), a bubble effect (ring gesture + swing to blow) and an explicit effect switcher. Few phases.
+- Wrote P8 (fixes + tracking + minimal UI + switcher) and P9 (bubbles), docs/spec/bubble.md, revised DESIGN.md. P7 leftovers (real-device tuning) fold into P8's user checks.
 
+Next: P8

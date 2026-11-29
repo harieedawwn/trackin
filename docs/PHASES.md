@@ -128,5 +128,43 @@ Done when:
 Model: Sonnet 5.5 · medium — clear checklist, testable
 Deploy: yes · Screenshots: ≤2
 
+## P8 · Sửa lửa, tracking nhanh hơn, UI tối giản [TODO]
+User report 29/11: phone OK (a bit laggy); on desktop the fire never releases at full spread and keeps growing; the whole picture turns white-yellow; two identical readouts for one hand; wants faster tracking for quick moves on a cheap laptop webcam; wants a minimal UI with only `trackin`.
+Read: docs/DESIGN.md (Concept, Start screen, Run screen HUD), docs/spec/gesture.md, docs/spec/tracking.md#smoothing, src/gestures/*, src/tracking/*, src/effects/fire/params.ts + render.ts (scene light, bloom), src/app/*
+Do:
+- **B1 release never fires (desktop)**: `rFullMin 0.95` is above what a webcam gives for a fully spread hand (world r ≈ 0.7–0.85), so openness tops out < 0.97 and only grows the fire. Fix: full-open = held 120 ms of (openness ≥ 0.97 with `rFullMin` ≈ 0.6 and calibration half-life 60 s) **or** 3D angle between thumb ray 2→4 and index ray 5→8 ≥ ~65° (L-shape). Flick rule stays. Tests: L-shape at r 0.75 releases; relaxed hand (angle 35–45°, r 0.75) held 5 s does not; existing pinch tests updated, not deleted.
+- **B2 duplicate hand**: MediaPipe can return the same hand twice (`numHands 2`). Dedupe raw detections before identity: same hand if bbox IoU > 0.5 or anchors closer than 0.35 hand size → keep the higher score. Unit test.
+- **B3 scene light too strong**: the frame washes out. Scene light falloff radius ≈ 2.5 hand sizes, max added luminance ≈ +35% at the flame, 0 at the edge; bloom only on the flame core (threshold); pixels outside the flame never clip to white. Lab screenshot before/after.
+- **T1** confidences: detection 0.4, presence 0.4, tracking 0.3 (keeps tracking through blur; B2 dedupe guards ghosts). Report false positives seen in headless.
+- **T2 fast re-acquire**: a second HandLandmarker in IMAGE mode (fresh palm detection) runs on a frame only when the VIDEO tracker lost a hand that was moving or speed > ~6 hand sizes/s. Behind a param, kept on only if the bench shows it helps; debug shows `bắt lại ms` and `mất khung/s khi di chuyển`.
+- **T3 coasting**: up to 200 ms when the hand was fast, constant-velocity extrapolation with decay, so effects don't die during 2–4 blurred frames.
+- **T4 less motion blur**: if `getCapabilities()` offers manual exposure, debug option `Giảm nhòe` (`Tự động`/`Tắt`): shorter exposure (≈ 1/250 s) + raise exposure compensation/brightness if available; revert when mean luma drops too low. Note per browser what worked.
+- **T5 slow trailing**: P6 left ≈ 59 ms lag at 1 hand size/s (comp gated off). Lower the gate (≈ 0.4 hs/s) with a jitter guard so slow moves don't trail; keep still-hand jitter cut ≥ 55%.
+- **UI minimal** per DESIGN.md: start = wordmark `trackin` + `Bật camera` only; remove title, gesture strip, privacy line, start-screen demo fire, circle reveal, readout, first-run hints, `wdth` animation; delete dead code and strings. Keep demo mode only as the no-camera fallback. Add the **effect switcher** component (registry-driven, persisted, hidden while only 1 effect exists).
+- `npm run check:devices` start + run (`?demo`) + sheet open.
+Done when:
+- [ ] Tests for B1, B2, T3, T5 pass; all old tests pass or are updated with a reason.
+- [ ] Lab screenshot shows the flame lighting only its surroundings.
+- [ ] check_devices 7/7 (or SKIPPED + manual list); start screen screenshot shows only `trackin` + button.
+- [ ] PROGRESS lists what the user must test on the laptop (release, fast swing, `Giảm nhòe`).
+Model: Sonnet 5.5 · high — tracking work again + subtle gesture bug; Sonnet held up in P6
+Deploy: yes · Screenshots: ≤3
+
+## P9 · Bong bóng xà phòng [TODO]
+Read: docs/spec/bubble.md (all), docs/spec/roadmap.md#effects, docs/DESIGN.md#run-screen-hud, src/effects/types.ts + registry.ts, src/gestures/registry.ts + hub.ts, src/lab/*
+Do:
+- Ring gesture + events, gesture gating by the selected effect (only the active effect's gestures run; switching resets them).
+- `src/effects/bubble/`: thin-film LUT (spectral, unit tested), ring film glued to the fingers, bubbles (physics, wobble, life, black film, pop + droplets, fingertip pop), sphere shading with env reflection from the camera texture, window highlights, subtle refraction, tiers.
+- Register the effect → switcher shows `Lửa` · `Bong bóng`.
+- Lab: effect switch, bubble pointer controls, sliders, `Sao chép thông số`.
+- Sounds: pop, blow (audio/params.ts), quiet.
+Done when:
+- [ ] Unit tests: LUT (black film at d→0, coloured bands mid-range, pastel at large d), ring gesture (open/close, fist has no hole, slow move no blow, count grows with swing speed, no flicker), gating (pinch never fires while `Bong bóng` is active and vice versa).
+- [ ] Lab contact sheet (≤ 4 frames): film on a ring, a stroke releasing bubbles, many bubbles over a room-like plate, a pop.
+- [ ] Headless medium tier with 32 bubbles ≥ 50 fps; effect sleeps when no film and no bubbles.
+Model: Opus 5.5 · medium — new rendering core (thin film), per model policy
+Deploy: yes · Screenshots: ≤4
+**User checkpoint after P9**: try both effects on the laptop and phone, write what feels off in INBOX.
+
 ## Backlog (not scheduled)
 See docs/spec/roadmap.md: pose/arm tracking, holistic body, segmentation occlusion, new effects.

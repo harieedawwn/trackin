@@ -1,11 +1,11 @@
 # Design
 
+Revised 29/11: minimal UI (see Concept). Older references to the pyrometer readout, demo fire on start, circle reveal and `wdth` animation are obsolete; remove them from code.
+
 Status: direction chosen by the manager. The user still has to approve the fire look (P3 Fire Lab) and the sounds (P5 audition), then lock the results here.
 
-## Concept: "Hỏa kế" (pyrometer)
-The camera image is the stage and the fire is the only spectacle. The UI is a quiet, precise **measuring instrument** for that fire: dark, thin lines, exact numbers. One memorable element: the **live temperature readout**, whose colour is the fire's real blackbody colour at that moment and whose letters widen as the flame grows. Everything else steps back.
-
-Directions considered: matchbox label print (too gimmicky for a camera app), charcoal/ember textures (heavy, competes with the fire). Pyrometer won: it fits the physics-based fire and keeps the screen clean.
+## Concept: minimal instrument (revised 29/11 by user request)
+The app will track many things and host many effects, so the UI says nothing about any one effect. Only the wordmark `trackin`, the camera image and the effect. No titles, no slogans, no hints, no readouts, no gesture guides. UI is cheap to render: no live effect behind the start screen, no reveal animations, no animated font axes.
 
 ## Bans (UI chrome; the fire render is exempt)
 No gradients, neon, glow, bloom or coloured shadows on UI. No frosted glass / `backdrop-filter`. No emoji. No decorative blobs, grids, dots or noise backgrounds. No pill buttons. No "01/02/03" labels. No monospace or wide-tracked caps as decoration. No italic accent word in headlines. No centred hero with a slogan. No column of buttons in the screen centre. No tip boxes or text explaining buttons. Not the SaaS card kit.
@@ -37,17 +37,13 @@ Contrast: paper on ink ≈ 15:1, ink on ember ≥ 4.5:1 (verify), muted on ink �
 - Text/UI: weight 450–500, 15–16px, buttons line-height ≥ 1.4. Sentence case everywhere.
 
 ## Start screen {#start}
-- Left-aligned composition. Title `Lửa trong tay` in two lines (`Lửa` / `trong tay`), anchored bottom-left above the button, very large.
-- The live demo fire burns at the right third, partly *behind* the title (title in paper colour; the fire's scene-light tints the screen around it). On phones the fire sits above the title.
-- Gesture strip: three small line drawings with one-word labels `Chạm` · `Mở` · `Mở hết`, in a row under the title.
-- Primary button `Bật camera` bottom-left (rectangular, --r-2, ember fill, ink text, 48px tall). Under it the privacy line in muted, 13px.
-- Wordmark `trackin` top-left, small, paper.
-- Transition to run: the camera image reveals in a circle growing from the button (`clip-path: circle()`, --t-scene, --ease-in) while the demo fire fades out. Reduced motion: 150ms crossfade.
+- Solid `--ink`. Wordmark `trackin` (Archivo 700, clamp(40px, 9vw, 96px), paper) at the left, vertically centred-ish (optical, slightly above centre). Under it the primary button `Bật camera` (rectangular, --r-2, ember fill, ink text, 48px). Nothing else: no subtitle, no privacy line, no gesture strip, no demo fire.
+- Transition to run: 160ms opacity fade. No circle reveal.
 
 ## Run screen HUD
-- Top-left wordmark (small, 60% opacity). Top-right: settings, sound, camera switch: 44px square icon buttons on `--plate`, --r-2, 1px `--line` border.
-- **Readout {#readout}** bottom-left on a `--plate`: label `Nhiệt độ` (muted, 12px) over the number `1 840 K` (colour `--live`; `— K` in muted when no fire). Beneath: a 160px pyrometer scale: hairline with 9 ticks, a 2px live marker at the current openness, the "mở hết" end marked with a slightly taller tick. Two hands → two compact readouts stacked.
-- Temperature shown = the fire's peak temperature from the sim, smoothed (one-pole, 250 ms), rounded to 10 K.
+- Top-left: brand mark + `trackin` small, 60% opacity. Top-right: settings, sound, camera switch (44px icon buttons on `--plate`, 1px `--line`).
+- **Effect switcher** bottom-centre (safe-area aware): a segmented control on `--plate`, one text segment per registered effect (`Lửa`, `Bong bóng`), active segment = ember fill + ink text. Built from the effect registry, persisted. Shown only when ≥ 2 effects exist. Switching fades the old effect out (~200ms) and resets gestures, so effects never trigger each other.
+- No readout, no temperature, no gesture strip, no first-run hints.
 
 ## Sheet
 Bottom sheet on portrait touch, right side panel elsewhere (ui-kit `.sheet`). Solid `--ink-2`, top border `--line`. Rows: label left, control right. Switch and segmented control restyled: square-ish (--r-1), ember when active. Custom slider thumb: a thin vertical bar (2×18px) like an instrument needle.
