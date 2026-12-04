@@ -1,5 +1,5 @@
 // GPU embers: state in two float textures (MRT ping-pong), spawned from hot cells, advected by the sim velocity,
-// cooling along the blackbody ramp, drawn as velocity-stretched instanced quads into the emission buffer.
+// cooling along the blackbody ramp with organic twinkle and crisp incandescent streaks.
 import { Pass } from '../../gl/pass';
 import { createProgram } from '../../gl/program';
 import type { Fmt } from '../../gl/caps';
@@ -28,19 +28,24 @@ void main(){
       int e = min(int(r0 * float(uCount)), uCount - 1);
       float rad = uP0[e].x;
       vec2 p = mix(uSeg[e].xy, uSeg[e].zw, r1) * uAspect;
-      p += (vec2(r2, r3) - 0.5) * rad * 2.0 + vec2(0.0, r4 * rad * 3.0);
+      p += (vec2(r2, r3) - 0.5) * rad * 2.1 + vec2(0.0, r4 * rad * 3.2);
       vec2 uv = p / uAspect;
       float T = texture(uScalars, uv).g + uAmb;
       float prob = uSpawnP * uP1[e].w + uBurst;
-      if (hash(id + 21.4) < prob && T > uSpawnT) {
-        vec2 v = texture(uVelocity, uv).xy + (vec2(hash(id + 1.7), hash(id + 2.9)) - 0.5) * 0.5;
-        A = vec4(uv, v); B = vec4(T, uLife * (0.4 + hash(id + 7.7)), hash(id + 4.4), 0.0);
+      if (hash(id + 21.4) < prob && (T > uSpawnT || uBurst > 0.005)) {
+        float spawnT = max(T, uSpawnT + 0.35 * hash(id + 14.2));
+        vec2 kick = vec2((hash(id + 1.7) - 0.5) * 0.65, 0.15 + hash(id + 2.9) * 0.55);
+        vec2 v = texture(uVelocity, uv).xy + kick;
+        A = vec4(uv, v);
+        B = vec4(spawnT, uLife * (0.35 + 0.85 * hash(id + 7.7)), hash(id + 4.4), 0.0);
       }
     }
   } else {
     vec2 vs = texture(uVelocity, A.xy).xy;
-    vec2 n = vec2(vnoise(A.xy * 40.0 + uTime * 3.0), vnoise(A.xy * 40.0 + 31.0 - uTime * 3.0)) - 0.5;
-    A.zw += (vs - A.zw) * (1.0 - exp(-uDrag * uDt)) + n * 1.2 * uDt - vec2(0.0, 0.12 * uDt);
+    // Aspect-corrected swirling air currents so embers curl identically on portrait & landscape screens.
+    vec2 q = A.xy * uAspect * 18.0 + vec2(0.0, -uTime * 2.4);
+    vec2 n = vec2(vnoise(q + uTime * 1.4), vnoise(q + 31.0 - uTime * 1.4)) - 0.5;
+    A.zw += (vs - A.zw) * (1.0 - exp(-uDrag * uDt)) + n * 1.65 * uDt + vec2(0.0, 0.08 * uDt);
     A.xy += A.zw * uDt * uVelToUv;
     B.x = max(B.x - uCool * uDt * (B.x - uAmb), uAmb);
     B.y -= uDt; B.w += uDt;
@@ -52,7 +57,7 @@ void main(){
 const DRAW_VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 uniform sampler2D uA, uB, uLut; uniform int uW; uniform vec2 uRes; uniform vec2 uVelToUv;
-uniform float uSize, uStreak, uMinK, uMaxK, uRefK, uGain;
+uniform float uSize, uStreak, uMinK, uMaxK, uRefK, uGain, uTime;
 out vec3 vCol; out vec2 vQ;
 void main(){
   ivec2 tc = ivec2(gl_InstanceID % uW, gl_InstanceID / uW);
@@ -62,20 +67,30 @@ void main(){
   vec2 vpx = A.zw * uVelToUv * uRes;
   float sp = length(vpx);
   vec2 dir = sp > 1e-3 ? vpx / sp : vec2(0.0, 1.0);
-  float size = uSize * (0.6 + 0.8 * B.z);
+  float size = uSize * (0.55 + 0.9 * B.z);
   float len = max(size, size + sp * uStreak);
-  float wid = max(size, 1.0);
+  float wid = max(size, 1.15);
   vec2 px = A.xy * uRes + dir * c.x * len * 0.5 + vec2(-dir.y, dir.x) * c.y * wid * 0.5;
   float K = B.x * 1000.0;
-  float fade = smoothstep(0.0, 0.08, B.w) * smoothstep(0.0, 0.3, B.y);
-  vCol = texture(uLut, vec2((K - uMinK) / (uMaxK - uMinK), 0.5)).rgb * pow(K / uRefK, 4.0) * fade * uGain * (size / wid);
+  float fade = smoothstep(0.0, 0.06, B.w) * smoothstep(0.0, 0.35, B.y);
+  // Tumbling ash twinkle: sparks brighten briefly as they catch oxygen.
+  float twinkle = 0.65 + 0.45 * sin(uTime * (11.0 + 18.0 * B.z) + B.z * 62.83);
+  vCol = texture(uLut, vec2((K - uMinK) / (uMaxK - uMinK), 0.5)).rgb * pow(K / uRefK, 4.0) * fade * twinkle * uGain * (size / wid);
   vQ = c;
   gl_Position = vec4(px / uRes * 2.0 - 1.0, 0.0, 1.0);
 }`;
+
 const DRAW_FS = `#version 300 es
 precision mediump float;
 in vec3 vCol; in vec2 vQ; out vec4 o;
-void main(){ float a = (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y); o = vec4(vCol * a, 0.0); }`;
+void main(){
+  // Tapered incandescent streak: bright pinpoint leading head + soft fading tail.
+  float r2 = dot(vQ, vQ);
+  if (r2 > 1.0) discard;
+  float core = exp(-r2 * 4.8);
+  float tail = (1.0 - r2) * (0.65 + 0.35 * vQ.x);
+  o = vec4(vCol * (core * 1.45 + tail * 0.55), 0.0);
+}`;
 
 interface Mrt { fbo: WebGLFramebuffer; a: WebGLTexture; b: WebGLTexture }
 
@@ -103,7 +118,7 @@ export function createEmbers(gl: WebGL2RenderingContext, fmt: Fmt, count: number
   const upd = new Pass(gl, UPDATE);
   const drawProg = createProgram(gl, DRAW_VS, DRAW_FS);
   const loc = (s: string) => gl.getUniformLocation(drawProg, s);
-  const L = Object.fromEntries(['uA', 'uB', 'uLut', 'uW', 'uRes', 'uVelToUv', 'uSize', 'uStreak', 'uMinK', 'uMaxK', 'uRefK', 'uGain']
+  const L = Object.fromEntries(['uA', 'uB', 'uLut', 'uW', 'uRes', 'uVelToUv', 'uSize', 'uStreak', 'uMinK', 'uMaxK', 'uRefK', 'uGain', 'uTime']
     .map((k) => [k, loc(k)]));
   const seg = new Float32Array(16), p0 = new Float32Array(16), p1 = new Float32Array(16);
   let time = 0;
@@ -122,7 +137,7 @@ export function createEmbers(gl: WebGL2RenderingContext, fmt: Fmt, count: number
     gl.disable(gl.BLEND);
     upd.use().tex('uA', rd.a).tex('uB', rd.b).tex('uVelocity', velocity.tex).tex('uScalars', scalars.tex)
       .i('uCount', c).v4('uSeg', seg).v4('uP0', p0).v4('uP1', p1)
-      .f('uAspect', ...aspect).f('uVelToUv', ...velToUv).f('uTime', time).f('uDt', dt)
+      .f('uAspect', aspect[0], aspect[1]).f('uVelToUv', velToUv[0], velToUv[1]).f('uTime', time).f('uDt', dt)
       .f('uSpawnP', (q.emberRate * dt * 4) / n).f('uBurst', (burst * 3) / n).f('uSpawnT', q.emberSpawnT)
       .f('uLife', q.emberLife).f('uCool', q.emberCool).f('uDrag', q.emberDrag).f('uAmb', K.ambient);
     gl.bindFramebuffer(gl.FRAMEBUFFER, wr.fbo);
@@ -140,12 +155,15 @@ export function createEmbers(gl: WebGL2RenderingContext, fmt: Fmt, count: number
     const tx = [rd.a, rd.b, lut];
     tx.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     gl.uniform1i(L.uA, 0); gl.uniform1i(L.uB, 1); gl.uniform1i(L.uLut, 2); gl.uniform1i(L.uW, W);
-    gl.uniform2f(L.uRes, target.w, target.h); gl.uniform2f(L.uVelToUv, ...velToUv);
-    const toTarget = Math.min(target.w, target.h) / Math.max(1, screenShort);
-    gl.uniform1f(L.uSize, Math.max(0.7, q.emberSize * toTarget * (screenShort / 1080) * 1.6));
+    gl.uniform2f(L.uRes, target.w, target.h); gl.uniform2f(L.uVelToUv, velToUv[0], velToUv[1]);
+    // Scale relative to target short side so embers look identical across tiers and screen sizes.
+    const targetShort = Math.min(target.w, target.h);
+    gl.uniform1f(L.uSize, Math.max(1.2, q.emberSize * (targetShort / 720) * 1.55));
     gl.uniform1f(L.uStreak, q.emberStreak);
     gl.uniform1f(L.uMinK, K.lutMinK); gl.uniform1f(L.uMaxK, K.lutMaxK); gl.uniform1f(L.uRefK, K.emitRefK);
-    gl.uniform1f(L.uGain, q.exposure * 1.5);
+    gl.uniform1f(L.uGain, q.exposure * 1.65);
+    gl.uniform1f(L.uTime, time);
+    void screenShort;
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
   }

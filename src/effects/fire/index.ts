@@ -108,7 +108,8 @@ export function createFire(): Effect & {
       const c = render.composite;
       if (P && awake) {
         gl.disable(gl.BLEND);
-        render.emit.use().f('uTexel', ...P.emit.texel).tex('uScalars', P.sim.scalars.tex).tex('uLut', lut!)
+        render.emit.use().f('uTexel', P.emit.texel[0], P.emit.texel[1]).tex('uScalars', P.sim.scalars.tex).tex('uLut', lut!)
+          .f('uAspect', P.sim.aspect[0], P.sim.aspect[1]).f('uTime', P.sim.time)
           .f('uAmb', K.ambient).f('uTempScale', params.tempScale).f('uExposure', params.exposure)
           .f('uSootDark', params.sootDark).f('uMinK', K.lutMinK).f('uMaxK', K.lutMaxK).f('uRefK', K.emitRefK)
           .draw(P.emit);
@@ -116,9 +117,9 @@ export function createFire(): Effect & {
         const b = P.bloom.run(P.emit);
         c.use().tex('uScene', t.scene.tex).tex('uScalars', P.sim.scalars.tex).tex('uEmit', P.emit.tex)
           .tex('uBloom', b.bloom.tex).tex('uWide', b.wide.tex)
-          .f('uScalarTexel', ...P.sim.scalars.texel).f('uAspect', ...P.sim.aspect)
+          .f('uScalarTexel', P.sim.scalars.texel[0], P.sim.scalars.texel[1]).f('uAspect', P.sim.aspect[0], P.sim.aspect[1])
           .f('uHaze', params.haze).f('uHazePx', K.hazeMaxPx * short / K.hazeRefPx)
-          .f('uBloomK', params.bloom).f('uBloomThresh', params.bloomThresh).f('uLight', params.light).f('uFire', 1)
+          .f('uBloomK', params.bloom * b.norm).f('uBloomThresh', params.bloomThresh).f('uLight', params.light).f('uFire', 1)
           .i('uLights', lightCount).v4('uLight4', light);
       } else {
         c.use().tex('uScene', t.scene.tex).f('uFire', 0);

@@ -7,10 +7,18 @@ import type { Effect } from '../effects/types';
 import { createPlate } from '../lab/plate';
 import { pickStartTier, createGovernor, TIERS, type TierName } from '../core/quality';
 import type { QualityPick } from './settings';
-import { FIRE_RUN, UI } from './params';
+import { maxCanvasDpr, UI } from './params';
 
 /** Fire peak temperature drives the fire sound; other effects have none. */
 export const fireLevel = (fx: Effect) => ('peakK' in fx ? Math.min(1, (fx as { peakK: number }).peakK / 2000) : 0);
+
+function isSoftwareGL(gl: WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+    return /SwiftShader|llvmpipe|Software|Mesa OffScreen/i.test(r);
+  } catch { return false; }
+}
 
 export function createStage(canvas: HTMLCanvasElement, initial = 'fire') {
   const info = createGL(canvas);
@@ -20,8 +28,13 @@ export function createStage(canvas: HTMLCanvasElement, initial = 'fire') {
   const fire = createFire();
   try { fire.init(gl, TIERS.medium); } catch { throw Object.assign(new Error('no half float'), { kind: 'nowebgl' }); }
   const caps = fire.caps!;
-  const startTier = pickStartTier({ halfFloat: caps.halfFloat, mobile: window.Boot?.env.mobile ?? false,
-    screenShortPx: Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, FIRE_RUN.dprMax), maxTexture: caps.maxTexture });
+  const sw = isSoftwareGL(gl);
+  const startTier: TierName = sw ? 'low' : pickStartTier({
+    halfFloat: caps.halfFloat,
+    mobile: window.Boot?.env.mobile ?? false,
+    screenShortPx: Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, maxCanvasDpr()),
+    maxTexture: caps.maxTexture,
+  });
   const made = new Map<string, Effect>([['fire', fire]]);
   let tier: TierName = startTier;
   const setTier = (t: TierName) => { tier = t; made.forEach((e) => e.setTier?.(t)); };

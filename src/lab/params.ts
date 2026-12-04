@@ -6,7 +6,6 @@ export const LAB = {
   segAngle: -0.35,       // rad, thumb lower-left -> index upper-right
   flickUp: 1.1,          // upward speed (short sides / s) at release that counts as a flick
   velWindowMs: 90,
-  ringRadius: 0.45,      // bubble lab: film radius / synthetic hand size
   wideSheetPx: 900,      // sheet opens by default at or above this width
   dprMax: 2,
 };

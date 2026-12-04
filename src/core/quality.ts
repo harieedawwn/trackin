@@ -7,9 +7,9 @@ export interface Tier {
 }
 
 export const TIERS: Record<TierName, Tier> = {
-  high:   { name: 'high',   sim: 256, dye: 1024, pressureIters: 20, maccormack: true,  embers: 2048, bloomLevels: 5 },
-  medium: { name: 'medium', sim: 160, dye: 640,  pressureIters: 14, maccormack: true,  embers: 768,  bloomLevels: 4 },
-  low:    { name: 'low',    sim: 112, dye: 384,  pressureIters: 8,  maccormack: false, embers: 256,  bloomLevels: 2 },
+  high:   { name: 'high',   sim: 224, dye: 768, pressureIters: 16, maccormack: true, embers: 1280, bloomLevels: 4 },
+  medium: { name: 'medium', sim: 168, dye: 576, pressureIters: 14, maccormack: true, embers: 896,  bloomLevels: 4 },
+  low:    { name: 'low',    sim: 128, dye: 448, pressureIters: 10, maccormack: true, embers: 512,  bloomLevels: 3 },
 };
 export const ORDER: TierName[] = ['low', 'medium', 'high'];
 

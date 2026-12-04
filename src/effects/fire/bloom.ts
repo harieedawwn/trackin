@@ -1,4 +1,5 @@
-// Dual-filter (Kawase) bloom on fire emission only. Level 0 = half of the source size.
+// Dual-filter (Kawase) bloom on fire emission only, energy-normalized across level counts
+// so mobile and desktop tiers produce the exact same bloom brightness and halo spread.
 import { Pass } from '../../gl/pass';
 import { createTarget, deleteTarget, type Target } from '../../gl/targets';
 import type { Fmt } from '../../gl/caps';
@@ -29,23 +30,25 @@ export function createBloom(gl: WebGL2RenderingContext, fmt: Fmt, w: number, h: 
     lw = Math.max(2, lw >> 1); lh = Math.max(2, lh >> 1);
     lv.push(createTarget(gl, lw, lh, fmt));
   }
+  // Additive upsample accumulates `levels` mip contributions; normalize against a 4-level reference.
+  const norm = 4 / Math.max(1, levels);
   return {
-    /** Returns {bloom: level 0 after upsampling, wide: the most blurred level (scene light)}. */
+    /** Returns {bloom: level 0 after upsampling, wide: the most blurred level (scene light), norm}. */
     run(src: Target) {
       gl.disable(gl.BLEND);
       let s = src;
       for (const t of lv) {
-        down.use().f('uTexel', ...t.texel).f('uHalf', s.texel[0] * 0.5, s.texel[1] * 0.5).tex('uSource', s.tex).draw(t);
+        down.use().f('uTexel', t.texel[0], t.texel[1]).f('uHalf', s.texel[0] * 0.5, s.texel[1] * 0.5).tex('uSource', s.tex).draw(t);
         s = t;
       }
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       for (let i = lv.length - 1; i > 0; i--) {
-        const from = lv[i];
-        up.use().f('uTexel', ...lv[i - 1].texel).f('uHalf', from.texel[0] * 0.5, from.texel[1] * 0.5).tex('uSource', from.tex).draw(lv[i - 1]);
+        const from = lv[i], to = lv[i - 1];
+        up.use().f('uTexel', to.texel[0], to.texel[1]).f('uHalf', from.texel[0] * 0.5, from.texel[1] * 0.5).tex('uSource', from.tex).draw(to);
       }
       gl.disable(gl.BLEND);
-      return { bloom: lv[0], wide: lv[lv.length - 1] };
+      return { bloom: lv[0], wide: lv[lv.length - 1], norm };
     },
     dispose() { lv.forEach((t) => deleteTarget(gl, t)); down.dispose(); up.dispose(); },
   };

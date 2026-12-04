@@ -1,19 +1,24 @@
-// Run HUD: brand mark, settings / sound / camera-switch buttons. Nothing else (docs/DESIGN.md#run-screen-hud).
+// Run HUD: brand mark, camera selector / sound / settings buttons.
 import { S } from './strings';
 import { ICON } from './icons';
 import { settings } from './settings';
 
 const $ = (id: string) => document.getElementById(id)!;
 
-export interface HudHooks { openSettings(from: HTMLElement): void; switchCamera(): void; soundChanged(on: boolean): void }
+export interface HudHooks {
+  openSettings(from: HTMLElement): void;
+  openCameraPicker(from: HTMLElement): void;
+  soundChanged(on: boolean): void;
+}
 
 export function createHud(h: HudHooks) {
   const hud = $('hud');
   const bSet = $('btn-settings'), bSnd = $('btn-sound'), bSw = $('btn-switch');
   bSet.innerHTML = ICON.sliders; bSet.setAttribute('aria-label', S.hud.settings);
-  bSw.innerHTML = ICON.switchCam; bSw.setAttribute('aria-label', S.switchCam);
+  bSw.innerHTML = ICON.switchCam; bSw.setAttribute('aria-label', S.hud.camera);
+  bSw.title = S.hud.camera;
   bSet.onclick = () => h.openSettings(bSet);
-  bSw.onclick = () => h.switchCamera();
+  bSw.onclick = () => h.openCameraPicker(bSw);
   function paintSound() {
     const on = settings.get().sound;
     bSnd.innerHTML = on ? ICON.volumeOn : ICON.volumeOff;

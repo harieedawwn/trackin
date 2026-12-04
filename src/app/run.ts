@@ -1,4 +1,4 @@
-import { createCamera } from '../camera/camera';
+import { createCamera, type MirrorMode, type StartCameraOpts } from '../camera/camera';
 import { coverFit } from '../camera/cover-fit';
 import { createFrameSource } from '../camera/frame-source';
 import { resizeCanvas } from '../gl/context';
@@ -15,7 +15,7 @@ import { createBlurGuard, createLumaProbe, type BlurGuard } from '../camera/expo
 import { BLUR } from '../camera/params';
 import { createDebugPanel } from './debug-panel';
 import { createGestureGate } from '../gestures/gate';
-import { FIRE_RUN } from './params';
+import { maxCanvasDpr } from './params';
 import { S } from './strings';
 import { fireLevel, type Stage } from './stage';
 import { settings } from './settings';
@@ -31,9 +31,9 @@ const trailError = (h: PipelineHand) => {
 
 /** Hand coordinates are CSS px of the display; effects work in canvas px. */
 const scaleHand = (x: EffectHand, k: number): EffectHand => ({
-  id: x.id, scalePx: x.scalePx * k, seg: x.seg.map((v) => v * k) as EffectHand['seg'],
-  ring: x.ring ? Array.from(x.ring, (v) => v * k) : undefined,
-  tip: x.tip ? [x.tip[0] * k, x.tip[1] * k] : undefined, vel: x.vel ? [x.vel[0] * k, x.vel[1] * k] : undefined,
+  id: x.id,
+  scalePx: x.scalePx * k,
+  seg: [x.seg[0] * k, x.seg[1] * k, x.seg[2] * k, x.seg[3] * k],
 });
 
 interface Synced { slot: number; hands: PipelineHand[]; t: number; captureMs: number; vw: number; vh: number }
@@ -44,10 +44,16 @@ interface Synced { slot: number; hands: PipelineHand[]; t: number; captureMs: nu
  * so landmarks of frame N are never drawn over video frame N+k (worker mode keeps the VideoFrame
  * until its result arrives, then uploads it). The next upload targets the other slot.
  */
-export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress: (f: number) => void) {
+export async function startRun(
+  stage: Stage,
+  video: HTMLVideoElement,
+  onProgress: (f: number) => void,
+  initialCam?: StartCameraOpts,
+) {
   const { gl, canvas, gov } = stage;
 
   const cam = createCamera(video);
+  cam.setMirrorMode(settings.get().mirror);
   const vtex = createVideoTexture(gl);
   const drawVideo = createVideoPass(gl);
   const drawSkeleton = createSkeletonOverlay(gl);
@@ -55,14 +61,13 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   const pipeline = createPipeline();
   const recorder = createRecorder();
   let synced: Synced | null = null;
+  let lastDrawn: Synced | null = null;
+  let lastW = 0, lastH = 0;
   let hands: EffectHand[] = [];
 
-  // Same event path as the lab pointer: gestures -> active effect (+ audio). Only the active effect's gesture runs.
   const gesture = createGestureGate((e) => {
-    // Blow positions are CSS px like the hands; the effect works in canvas px.
-    const k = canvas.width / Math.max(1, canvas.clientWidth);
-    const ev = e.type === 'blow' ? { ...e, pos: [e.pos[0] * k, e.pos[1] * k] as [number, number], vel: [e.vel[0] * k, e.vel[1] * k] as [number, number], ringRadius: e.ringRadius * k } : e;
-    stage.fx.onGesture(ev); audio.onGesture(ev);
+    stage.fx.onGesture(e);
+    audio.onGesture(e);
   }, stage.fx.gesture);
   const offSwitch = stage.onSwitch(() => gesture.reset(), () => { gesture.set(stage.fx.gesture); hands = []; });
   pipeline.setPreset(settings.smoothPreset());
@@ -74,8 +79,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     m.upload.push(meta.uploadMs); m.infer.push(meta.inferMs);
     gov.inference(meta.inferMs, stage.fx.awake, performance.now());
     const p0 = performance.now();
-    const sw = canvas.clientWidth, sh = canvas.clientHeight;
-    // Mapped with the size of the frame that was inferred (worker: VideoFrame display size), not the live element size.
+    const sw = Math.max(1, canvas.clientWidth), sh = Math.max(1, canvas.clientHeight);
     const fit = coverFit(meta.vw, meta.vh, sw, sh, cam.mirror);
     const out = pipeline.process(raw, fit, sw, sh, t);
     synced = { slot, hands: out.hands, t, captureMs: meta.captureMs, vw: meta.vw, vh: meta.vh };
@@ -91,10 +95,27 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     }
   }, { wantReacquire: () => pipeline.fastLost() });
   driver.setReacquire(settings.get().reacquire === 'on');
-  await driver.init(onProgress); // throws -> model error screen
-  await cam.start(settings.get().camera, settings.get().camPref);
 
-  // T4: short-shutter guard, re-created for every camera track; the probe runs about once a second.
+  try {
+    await driver.init(onProgress);
+    const cur = settings.get();
+    await cam.start({
+      facing: initialCam?.facing ?? cur.camera,
+      deviceId: initialCam?.deviceId !== undefined ? initialCam.deviceId : cur.cameraId || undefined,
+      pref: initialCam?.pref ?? cur.camPref,
+      promptNew: initialCam?.promptNew,
+    });
+    if (cam.info.deviceId) settings.set('cameraId', cam.info.deviceId);
+  } catch (e) {
+    cam.stop();
+    driver.dispose();
+    vtex.dispose();
+    drawVideo.dispose();
+    drawSkeleton.dispose();
+    offSwitch();
+    throw e;
+  }
+
   let blur: BlurGuard | null = null;
   const luma = createLumaProbe();
   let frameNo = 0;
@@ -115,7 +136,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     setMode: (mo) => { void driver.setMode(mo).then(() => { if (mo === 'auto') void driver.rebench(benchKey()); }); },
     getMetrics: () => JSON.stringify(m.snapshot(extra())),
     getCamPref: () => settings.get().camPref,
-    setCamPref: (p: CamPref) => { settings.set('camPref', p); void restartCamera(); },
+    setCamPref: (p: CamPref) => { settings.set('camPref', p); void restartCamera({ pref: p }); },
     startRecord: () => recorder.start({ mode: driver.active, preset: pipeline.preset, ua: navigator.userAgent }),
     getRecording: () => (recorder.size ? recorder.toJSON() : null),
     getBlur: () => settings.get().blur,
@@ -124,18 +145,30 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     setReacquire: (v) => { settings.set('reacquire', v); driver.setReacquire(v === 'on'); },
   });
 
-  const benchKey = () => `${cam.info.facing}|${cam.info.pref}|${cam.info.width}x${cam.info.height}@${Math.round(cam.info.fps)}`;
+  const benchKey = () => `${cam.info.deviceId || cam.info.facing}|${cam.info.pref}|${cam.info.width}x${cam.info.height}@${Math.round(cam.info.fps)}`;
   const extra = () => ({
     inference: driver.active, mode: driver.mode, bench: driver.benchNote, delegate: driver.delegate, tier: gov.tier,
     blur: { state: blur?.state ?? 'unsupported', shutterMs: blur?.shutterMs ?? 0 }, reacquire: { on: settings.get().reacquire === 'on', ...driver.reacq },
     camera: { ...cam.info }, lagFrames: +driver.lag.toFixed(1), videoFrames: `${driver.live}/${driver.maxLive}`, ua: navigator.userAgent,
   });
-  async function restartCamera(f?: 'user' | 'environment') {
-    await cam.start(f ?? cam.info.facing, settings.get().camPref);
+
+  async function restartCamera(opts: StartCameraOpts = {}) {
+    frames.stop();
+    driver.flush();
+    synced = null; lastDrawn = null; hands = []; gesture.reset(); pipeline.reset();
+    await cam.start({
+      facing: opts.facing ?? cam.info.facing,
+      deviceId: opts.deviceId,
+      pref: opts.pref ?? settings.get().camPref,
+      promptNew: opts.promptNew,
+    });
+    if (cam.info.deviceId) settings.set('cameraId', cam.info.deviceId);
+    settings.set('camera', cam.info.facing);
     setupBlur();
-    synced = null; hands = []; gesture.reset(); pipeline.reset();
+    if (running && !dead) frames.start();
     void driver.rebench(benchKey());
   }
+
   let raf = 0, running = false, dead = false, lastBenchLog = 0;
   const statsEl = document.getElementById('stats')!;
   let lastStats = 0;
@@ -143,31 +176,39 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   const loop = (now: number) => {
     if (!running) return;
     raf = requestAnimationFrame(loop);
+    if (stage.lost) return;
     m.render.tick();
     const r0 = performance.now();
-    const { w, h, dpr } = resizeCanvas(canvas, FIRE_RUN.dprMax);
-    gl.viewport(0, 0, w, h);
+    const { w, h, dpr } = resizeCanvas(canvas, maxCanvasDpr());
+    const resized = w !== lastW || h !== lastH;
+    lastW = w; lastH = h;
     const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 1 / 60;
     const fx = stage.current(now);
     if (lastNow && fx.awake) gov.frame(now - lastNow, now);
     lastNow = now;
+
     if (synced) {
-      // Re-fit each frame for rotation/resize; landmarks were mapped with the fit of their own frame.
-      const fit = coverFit(synced.vw, synced.vh, canvas.clientWidth, canvas.clientHeight, cam.mirror);
-      const tex = vtex.get(synced.slot);
-      const k = w / canvas.clientWidth;
-      const eh = fx === stage.fx ? hands.map((x) => scaleHand(x, k)) : [];
-      fx.step(dt, { t: now, width: w, height: h, hands: eh });
-      if (fx.awake) fx.render({ fbo: null, width: w, height: h, scene: { tex, fit } });
-      else drawVideo(tex, fit);
-      const dbg = gesture.debug();
-      const open = dbg.length ? Math.max(...dbg.map((d) => d.openness)) : 0;
-      audio.level(fx.awake ? fireLevel(fx) * (0.3 + 0.7 * open) : 0);
-      if ('takePops' in fx) audio.pops((fx as { takePops(): number }).takePops());
       const dbgOpen = !$('debug-wrap').hidden;
-      if (settings.get().skeleton || dbgOpen) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr, dbgOpen ? synced.hands.map((x) => x.rawScreen) : undefined);
-      m.age.push(performance.now() - synced.captureMs);
-      m.draw.push(performance.now() - r0);
+      const showSkel = settings.get().skeleton || dbgOpen;
+      // Skip redundant GPU redraws when no fire burns and camera hasn't delivered a newer frame.
+      if (fx.awake || synced !== lastDrawn || resized || showSkel) {
+        lastDrawn = synced;
+        gl.viewport(0, 0, w, h);
+        const cw = Math.max(1, canvas.clientWidth), ch = Math.max(1, canvas.clientHeight);
+        const fit = coverFit(synced.vw, synced.vh, cw, ch, cam.mirror);
+        const tex = vtex.get(synced.slot);
+        const k = w / cw;
+        const eh = fx === stage.fx ? hands.map((x) => scaleHand(x, k)) : [];
+        fx.step(dt, { t: now, width: w, height: h, hands: eh });
+        if (fx.awake) fx.render({ fbo: null, width: w, height: h, scene: { tex, fit } });
+        else drawVideo(tex, fit);
+        const dbg = gesture.debug();
+        const open = dbg.length ? Math.max(...dbg.map((d) => d.openness)) : 0;
+        audio.level(fx.awake ? fireLevel(fx) * (0.3 + 0.7 * open) : 0);
+        if (showSkel) drawSkeleton(synced.hands.map((x) => x.screen), w, h, dpr, dbgOpen ? synced.hands.map((x) => x.rawScreen) : undefined);
+        m.age.push(performance.now() - synced.captureMs);
+        m.draw.push(performance.now() - r0);
+      }
     }
     if (METRICS.bench && now - lastBenchLog > METRICS.logEveryMs) { lastBenchLog = now; console.log(JSON.stringify(m.snapshot(extra()))); }
     if (now - lastStats > 250) {
@@ -184,7 +225,7 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
   };
 
   function resume() {
-    if (running) return;
+    if (running || dead) return;
     running = true;
     frames.start();
     raf = requestAnimationFrame(loop);
@@ -195,21 +236,56 @@ export async function startRun(stage: Stage, video: HTMLVideoElement, onProgress
     cancelAnimationFrame(raf);
     cam.stop();
   }
-  const resumeAll = async () => { if (!cam.active) { await cam.start(); setupBlur(); } resume(); };
+  const resumeAll = async () => {
+    if (dead) return;
+    try {
+      if (!cam.active) {
+        const cur = settings.get();
+        await cam.start({ facing: cur.camera, deviceId: cur.cameraId || undefined, pref: cur.camPref });
+        setupBlur();
+      }
+      resume();
+    } catch { /* camera temporarily busy on resume; user can re-pick from HUD */ }
+  };
 
   window.Boot?.onPause(() => { if (!dead) void pause(); });
   window.Boot?.onResume(() => { if (!dead) void resumeAll(); });
   resume();
-  void driver.bench(benchKey()); // auto mode: measure main vs worker once the camera runs
+  void driver.bench(benchKey());
 
   return {
     canSwitch: cam.hasMultiple(),
+    get info() { return cam.info; },
     get facing() { return cam.info.facing; },
-    async switchCamera() { await restartCamera(cam.info.facing === 'user' ? 'environment' : 'user'); },
-    async setFacing(f: 'user' | 'environment') { if (cam.info.facing !== f) await restartCamera(f); },
+    async selectDevice(deviceId: string) {
+      await restartCamera({ deviceId });
+    },
+    async promptOtherCamera() {
+      if (window.Boot?.env.mobile) {
+        await restartCamera({ facing: cam.info.facing === 'user' ? 'environment' : 'user', deviceId: '' });
+        return;
+      }
+      const list = await cam.listDevices();
+      if (list.length > 1) {
+        const idx = list.findIndex((d) => d.deviceId === cam.info.deviceId);
+        const next = list[(idx + 1) % list.length];
+        await restartCamera({ deviceId: next.deviceId });
+      } else {
+        // Firefox / single-device permission: re-request bare video so browser lets user choose another camera.
+        await restartCamera({ promptNew: true, deviceId: '' });
+      }
+    },
+    setMirror(mode: MirrorMode) { cam.setMirrorMode(mode); lastDrawn = null; },
     setSmooth() { pipeline.setPreset(settings.smoothPreset()); },
-    /** Stops camera, inference and the loop (back to demo mode). Safe to call twice. */
-    async stop() { offSwitch(); dead = true; running = false; frames.stop(); cancelAnimationFrame(raf); cam.stop(); gesture.reset(); audio.level(0); },
+    /** Stops camera, inference, GL helpers, and loop cleanly. Safe to call twice. */
+    async stop() {
+      if (dead) return;
+      dead = true; running = false;
+      offSwitch(); frames.stop(); cancelAnimationFrame(raf);
+      cam.stop(); driver.dispose();
+      vtex.dispose(); drawVideo.dispose(); drawSkeleton.dispose();
+      gesture.reset(); audio.level(0);
+    },
     resumeLoop: () => { void resumeAll(); },
   };
 }

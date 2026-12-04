@@ -22,7 +22,7 @@ export function createVideoPass(gl: WebGL2RenderingContext) {
     mirror: gl.getUniformLocation(prog, 'uMirror'),
   };
   const vao = gl.createVertexArray();
-  return (tex: WebGLTexture, fit: CoverFit) => {
+  const draw = (tex: WebGLTexture, fit: CoverFit) => {
     // The fire pipeline may leave an FBO bound or blending on when it goes to sleep.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.BLEND);
@@ -36,4 +36,6 @@ export function createVideoPass(gl: WebGL2RenderingContext) {
     gl.uniform1f(u.mirror, fit.mirror ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
+  draw.dispose = () => { gl.deleteProgram(prog); gl.deleteVertexArray(vao); };
+  return draw;
 }

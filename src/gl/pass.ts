@@ -34,6 +34,14 @@ export class Pass {
     gl.uniform1i(this.u(n), this.unit++);
     return this;
   }
+  /** Binds a texture directly to a fixed unit without resetting other bound units (fast inner-loop swaps). */
+  texAt(n: string, unit: number, t: WebGLTexture): this {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(this.u(n), unit);
+    return this;
+  }
   f(n: string, x: number, y?: number, z?: number, w?: number): this {
     const gl = this.gl, l = this.u(n);
     if (w !== undefined) gl.uniform4f(l, x, y!, z!, w);

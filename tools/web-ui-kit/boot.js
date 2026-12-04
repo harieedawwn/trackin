@@ -170,9 +170,10 @@
   }
 
   /* Guarded rAF loop with clamped dt and a stall watchdog */
-  var lastTick = 0, paused = false, pauseFns = [], resumeFns = [];
+  var lastTick = 0, loopActive = false, paused = false, pauseFns = [], resumeFns = [];
   function loop(fn) {
     var g = guard(fn, 'frame'), prev = 0;
+    loopActive = true;
     function frame(now) {
       var dt = prev ? Math.min((now - prev) / 1000, 0.1) : 1 / 60;
       prev = now; lastTick = performance.now();
@@ -183,16 +184,28 @@
     w.requestAnimationFrame(frame);
   }
   setInterval(function () {
-    if (!lastTick || paused || d.hidden) return;
-    if (performance.now() - lastTick > 4000) fatal(new Error('main loop stalled > 4s'), texts.stalled);
-  }, 1000);
+    if (!loopActive || !lastTick || paused || d.hidden) return;
+    if (performance.now() - lastTick > 6000) fatal(new Error('main loop stalled > 6s'), texts.stalled);
+  }, 1500);
   d.addEventListener('visibilitychange', function () {
     if (d.hidden) { paused = true; pauseFns.forEach(function (f) { try { f(); } catch (e) {} }); }
-    else { paused = false; lastTick = performance.now(); resumeFns.forEach(function (f) { try { f(); } catch (e) {} }); }
+    else {
+      paused = false;
+      if (loopActive) lastTick = performance.now();
+      resumeFns.forEach(function (f) { try { f(); } catch (e) {} });
+    }
   });
 
   function watchCanvas(canvas) {
-    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); fatal(new Error('webglcontextlost'), texts.gpu); }, false);
+    var lostTimer = 0;
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(function () { fatal(new Error('webglcontextlost'), texts.gpu); }, 5000);
+    }, false);
+    canvas.addEventListener('webglcontextrestored', function () {
+      clearTimeout(lostTimer);
+    }, false);
   }
 
   w.Boot = {

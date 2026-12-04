@@ -70,55 +70,28 @@ test('auto mode benchmarks main vs worker and the panel shows latency numbers', 
   expect(copied.camera.width).toBeGreaterThan(0);
 });
 
-test('start screen is minimal: trackin + button only, no demo fire, no gesture strip', async ({ page }) => {
+test('start screen shows trackin, start camera button, and camera picker button', async ({ page }) => {
   await page.goto('/trackin/');
   await expect(page.locator('#s-start .brand')).toHaveText('trackin');
   await expect(page.locator('#btn-start')).toHaveText('Bật camera');
-  const visibleText = await page.evaluate(() => (document.getElementById('s-start') as HTMLElement).innerText.replace(/\s+/g, ' ').trim());
-  expect(visibleText).toBe('trackin Bật camera');
+  await expect(page.locator('#btn-choose-cam')).toHaveText('Chọn camera');
   expect(await page.locator('.gestures, #privacy, #title, #readouts, #snap').count()).toBe(0);
   expect(await page.title()).toBe('trackin');
 });
 
-test('effect switcher: hidden with one effect, one segment per registered effect with two, persisted', async ({ page }) => {
-  await page.goto('/trackin/');
-  await expect(page.locator('#switcher')).toBeHidden();
-  const out = await page.evaluate(async () => {
-    const url = '/trackin/src/app/switcher.ts'; // variable: TypeScript must not resolve the dev-server URL
-    const { createSwitcher } = await import(/* @vite-ignore */ url);
-    const host = document.createElement('div'); host.id = 'sw-test'; document.body.append(host);
-    const picked: string[] = [];
-    const sw = createSwitcher(host, { ids: ['fire', 'bubble'], onPick: (id: string) => picked.push(id) });
-    const labels = [...host.querySelectorAll('button')].map((b) => b.textContent);
-    (host.querySelector('[data-effect="bubble"]') as HTMLButtonElement).click();
-    return { visible: sw.visible, labels, picked, current: sw.current, pressed: [...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed')), stored: localStorage.getItem('trackin.settings') };
-  });
-  expect(out.visible).toBe(true);
-  expect(out.labels).toEqual(['Lửa', 'Bong bóng']);
-  expect(out.picked).toEqual(['bubble']);
-  expect(out.pressed).toEqual(['false', 'true']);
-  expect(out.stored ?? '').toContain('"effect":"bubble"');
-});
-
-test('demo: switching to Bong bóng gates the pointer to the ring (hold = film, swing = bubbles), back to Lửa', async ({ page }) => {
+test('effect switcher stays hidden with single fire effect and camera picker opens in demo mode', async ({ page }) => {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/trackin/?demo');
   const app = <T>(e: string) => page.evaluate('window.__app.' + e) as Promise<T>;
-  await expect(page.locator('#switcher')).toBeVisible();
-  await page.locator('#switcher [data-effect="bubble"]').click();
-  expect(await app('effect()')).toBe('bubble');
-  const box = (await page.locator('canvas').first().boundingBox())!;
-  const x0 = box.x + box.width * 0.3, y0 = box.y + box.height * 0.6;
-  await page.mouse.move(x0, y0); await page.mouse.down();
-  await expect.poll(() => app('awake()'), { timeout: 10000 }).toBe(true);
-  await page.waitForTimeout(400);
-  for (let i = 1; i <= 10; i++) { await page.mouse.move(x0 + i * 30, y0 - i * 10); await page.waitForTimeout(16); }
-  await expect.poll(() => app<number>('bubbles()'), { timeout: 10000 }).toBeGreaterThan(0);
-  await page.mouse.up();
-  await page.locator('#switcher [data-effect="fire"]').click();
+  await expect(page.locator('#switcher')).toBeHidden();
   expect(await app('effect()')).toBe('fire');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('trackin.settings') || '{}').effect)).toBe('fire');
+  await expect(page.locator('#btn-switch')).toBeVisible();
+  await page.click('#btn-switch');
+  await expect(page.locator('#cam-picker')).toBeVisible();
+  await page.click('#cam-picker-close');
+  await expect(page.locator('#cam-picker')).toBeHidden();
   expect(errors).toEqual([]);
 });
+

@@ -30,5 +30,6 @@ export function createVideoTexture(gl: WebGL2RenderingContext) {
       return slot;
     },
     get(slot: number) { return tex[slot]; },
+    dispose() { tex.forEach((t) => gl.deleteTexture(t)); },
   };
 }

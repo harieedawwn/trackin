@@ -4,10 +4,26 @@ import { toRawHands } from './hand-convert';
 import type { Tracker } from './types';
 
 const base = import.meta.env.BASE_URL;
+const CDN_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-async function fetchWithProgress(url: string, onProgress?: (f: number) => void): Promise<Uint8Array> {
+function isValidModel(bytes: Uint8Array): boolean {
+  // Real hand_landmarker.task is ~7.8 MB (ZIP/PK archive starting with 'PK' or flatbuffer, never HTML).
+  if (bytes.byteLength < 100_000) return false;
+  if (bytes[0] === 0x3c /* '<' */) return false;
+  return true;
+}
+
+async function fetchOne(url: string, onProgress?: (f: number) => void): Promise<Uint8Array> {
   const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error('model HTTP ' + res.status);
+  if (!res.ok) throw new Error('model HTTP ' + res.status);
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) throw new Error('model returned HTML');
+  if (!res.body) {
+    const out = new Uint8Array(await res.arrayBuffer());
+    if (!isValidModel(out)) throw new Error('invalid model payload');
+    onProgress?.(1);
+    return out;
+  }
   const total = Number(res.headers.get('content-length')) || 0;
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -17,13 +33,22 @@ async function fetchWithProgress(url: string, onProgress?: (f: number) => void):
     if (done) break;
     chunks.push(value);
     got += value.length;
-    if (total) onProgress?.(Math.min(1, got / total));
+    if (total) onProgress?.(Math.min(0.95, got / total));
   }
   const out = new Uint8Array(got);
   let o = 0;
   for (const c of chunks) { out.set(c, o); o += c.length; }
+  if (!isValidModel(out)) throw new Error('invalid model payload');
   onProgress?.(1);
   return out;
+}
+
+async function fetchWithProgress(url: string, onProgress?: (f: number) => void): Promise<Uint8Array> {
+  try {
+    return await fetchOne(url, onProgress);
+  } catch {
+    return await fetchOne(CDN_MODEL_URL, onProgress);
+  }
 }
 
 /** Fetches the model with progress. Exported for the worker-mode tracker. */

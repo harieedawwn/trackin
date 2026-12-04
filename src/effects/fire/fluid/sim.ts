@@ -12,6 +12,7 @@ export function createSim(gl: WebGL2RenderingContext, caps: Caps, tier: Tier, w:
   const short = Math.min(w, h);
   const [sw, sh] = sizeForShort(w, h, Math.min(tier.sim, short));
   const [dw, dh] = sizeForShort(w, h, Math.min(tier.dye, short));
+  const simScale = Math.min(sw, sh) / 200;
   const rgba = caps.rgba16!, rg = caps.rg16!, r = caps.r16!;
   const vel = createDouble(gl, sw, sh, rg);
   const pres = createDouble(gl, sw, sh, r);
@@ -44,19 +45,19 @@ export function createSim(gl: WebGL2RenderingContext, caps: Caps, tier: Tier, w:
       .f('uAspect', aspect[0], aspect[1]).f('uTime', time).f('uFlicker', fl);
   }
 
-  function advectScalars(dt: number, q: FireParams) {
+  function advectScalars(dt: number) {
+    const sx = sc.texel[0], sy = sc.texel[1];
     if (!tier.maccormack) {
-      p.advect.use().f('uTexel', ...sc.texel).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
-        .f('uVelToUv', ...velToUv).f('uDt', dt).f('uDiss', 0).draw(sc.write);
+      p.advect.use().f('uTexel', sx, sy).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
+        .f('uVelToUv', velToUv[0], velToUv[1]).f('uDt', dt).f('uDiss', 0).draw(sc.write);
       sc.swap(); return;
     }
-    void q;
-    p.advect.use().f('uTexel', ...sc.texel).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
-      .f('uVelToUv', ...velToUv).f('uDt', dt).f('uDiss', 0).draw(hat);
-    p.advect.use().f('uTexel', ...sc.texel).tex('uVelocity', vel.read.tex).tex('uSource', hat.tex)
-      .f('uVelToUv', ...velToUv).f('uDt', -dt).f('uDiss', 0).draw(back);
-    p.mac.use().f('uTexel', ...sc.texel).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
-      .tex('uHat', hat.tex).tex('uBack', back.tex).f('uVelToUv', ...velToUv).f('uSrcTexel', ...sc.texel)
+    p.advect.use().f('uTexel', sx, sy).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
+      .f('uVelToUv', velToUv[0], velToUv[1]).f('uDt', dt).f('uDiss', 0).draw(hat);
+    p.advect.use().f('uTexel', sx, sy).tex('uVelocity', vel.read.tex).tex('uSource', hat.tex)
+      .f('uVelToUv', velToUv[0], velToUv[1]).f('uDt', -dt).f('uDiss', 0).draw(back);
+    p.mac.use().f('uTexel', sx, sy).tex('uVelocity', vel.read.tex).tex('uSource', sc.read.tex)
+      .tex('uHat', hat.tex).tex('uBack', back.tex).f('uVelToUv', velToUv[0], velToUv[1]).f('uSrcTexel', sx, sy)
       .f('uDt', dt).f('uDiss', 0).draw(sc.write);
     sc.swap();
   }
@@ -64,40 +65,44 @@ export function createSim(gl: WebGL2RenderingContext, caps: Caps, tier: Tier, w:
   function step(dt: number, em: Emitter[], q: FireParams) {
     time += dt;
     gl.disable(gl.BLEND);
+    const sx = sc.texel[0], sy = sc.texel[1];
+    const vx = vel.texel[0], vy = vel.texel[1];
     if (em.length) {
       emitterUniforms(p.injS.use(), em, q.flicker);
-      p.injS.f('uDt', dt).f('uTexel', ...sc.texel).tex('uSource', sc.read.tex).draw(sc.write); sc.swap();
+      p.injS.f('uDt', dt).f('uTexel', sx, sy).tex('uSource', sc.read.tex).draw(sc.write); sc.swap();
       emitterUniforms(p.injV.use(), em, q.flicker);
-      p.injV.f('uDt', dt).f('uTexel', ...vel.texel).tex('uSource', vel.read.tex).draw(vel.write); vel.swap();
+      p.injV.f('uDt', dt).f('uTexel', vx, vy).tex('uSource', vel.read.tex).draw(vel.write); vel.swap();
     }
-    p.comb.use().f('uTexel', ...sc.texel).tex('uSource', sc.read.tex).f('uDt', dt).f('uAmb', K.ambient)
+    p.comb.use().f('uTexel', sx, sy).tex('uSource', sc.read.tex).f('uDt', dt).f('uAmb', K.ambient)
       .f('uIgnite', q.ignite).f('uBurn', q.burnRate).f('uHeat', q.heat).f('uSoot', q.sootYield)
       .f('uCool', q.cool).f('uRad', q.radiative).f('uFuelDiss', q.fuelDiss).f('uSootDiss', q.sootDiss)
       .draw(sc.write);
     sc.swap();
-    p.buoy.use().f('uTexel', ...vel.texel).tex('uVelocity', vel.read.tex).tex('uScalars', sc.read.tex)
-      .f('uDt', dt).f('uBuoy', q.buoyancy).f('uSootW', q.sootWeight).f('uTurb', q.turbulence).f('uTime', time)
+    p.buoy.use().f('uTexel', vx, vy).tex('uVelocity', vel.read.tex).tex('uScalars', sc.read.tex)
+      .f('uAspect', aspect[0], aspect[1]).f('uDt', dt).f('uBuoy', q.buoyancy).f('uSootW', q.sootWeight)
+      .f('uTurb', q.turbulence).f('uTime', time)
       .draw(vel.write);
     vel.swap();
-    p.curl.use().f('uTexel', ...vel.texel).tex('uVelocity', vel.read.tex).draw(curl);
-    p.vort.use().f('uTexel', ...vel.texel).tex('uVelocity', vel.read.tex).tex('uCurl', curl.tex)
-      .tex('uScalars', sc.read.tex).f('uCurlK', q.vorticity).f('uDt', dt).f('uAmb', K.ambient).draw(vel.write);
+    p.curl.use().f('uTexel', vx, vy).tex('uVelocity', vel.read.tex).draw(curl);
+    p.vort.use().f('uTexel', vx, vy).tex('uVelocity', vel.read.tex).tex('uCurl', curl.tex)
+      .tex('uScalars', sc.read.tex).f('uCurlK', q.vorticity).f('uDt', dt).f('uAmb', K.ambient)
+      .f('uSimScale', simScale).draw(vel.write);
     vel.swap();
-    p.div.use().f('uTexel', ...vel.texel).tex('uVelocity', vel.read.tex).draw(div);
-    p.scale.use().f('uTexel', ...pres.texel).tex('uSource', pres.read.tex).f('uK', q.pressureDiss).draw(pres.write);
+    p.div.use().f('uTexel', vx, vy).tex('uVelocity', vel.read.tex).draw(div);
+    p.scale.use().f('uTexel', pres.texel[0], pres.texel[1]).tex('uSource', pres.read.tex).f('uK', q.pressureDiss).draw(pres.write);
     pres.swap();
-    p.pres.use().f('uTexel', ...pres.texel).tex('uDivergence', div.tex);
+    // Bind program, texel size, and divergence ONCE outside the Jacobi loop; only swap uPressure on unit 1.
+    p.pres.use().f('uTexel', pres.texel[0], pres.texel[1]).texAt('uDivergence', 0, div.tex);
     for (let i = 0; i < tier.pressureIters; i++) {
-      p.pres.tex('uPressure', pres.read.tex).draw(pres.write);
+      p.pres.texAt('uPressure', 1, pres.read.tex).draw(pres.write);
       pres.swap();
-      p.pres.use().f('uTexel', ...pres.texel).tex('uDivergence', div.tex);
     }
-    p.grad.use().f('uTexel', ...vel.texel).tex('uPressure', pres.read.tex).tex('uVelocity', vel.read.tex).draw(vel.write);
+    p.grad.use().f('uTexel', vx, vy).tex('uPressure', pres.read.tex).tex('uVelocity', vel.read.tex).draw(vel.write);
     vel.swap();
-    p.advect.use().f('uTexel', ...vel.texel).tex('uVelocity', vel.read.tex).tex('uSource', vel.read.tex)
-      .f('uVelToUv', ...velToUv).f('uDt', dt).f('uDiss', q.velDiss).draw(vel.write);
+    p.advect.use().f('uTexel', vx, vy).tex('uVelocity', vel.read.tex).tex('uSource', vel.read.tex)
+      .f('uVelToUv', velToUv[0], velToUv[1]).f('uDt', dt).f('uDiss', q.velDiss).draw(vel.write);
     vel.swap();
-    advectScalars(dt, q);
+    advectScalars(dt);
   }
 
   function clear() {

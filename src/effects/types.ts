@@ -8,12 +8,6 @@ export interface EffectHand {
   seg: [number, number, number, number];
   /** Hand size in canvas px (perspective). */
   scalePx: number;
-  /** Ring gesture only: loop polygon through landmarks 2,3,4,8,7,6,5 (px, x,y pairs) while a film is up. */
-  ring?: ArrayLike<number>;
-  /** Index tip (8), px. Set by the ring gesture for every tracked hand (fingertip pops bubbles). */
-  tip?: [number, number];
-  /** Ring centre velocity, px/s. */
-  vel?: [number, number];
 }
 export interface EffectFrame { t: number; width: number; height: number; hands: EffectHand[] }
 
@@ -21,10 +15,7 @@ export type GestureEvent =
   | { type: 'ignite'; handId: number }
   | { type: 'intensity'; handId: number; o: number }
   | { type: 'release'; handId: number; pos: [number, number]; vel: [number, number] }
-  | { type: 'die'; handId: number }
-  | { type: 'film:form'; handId: number }
-  | { type: 'film:pop'; handId: number }
-  | { type: 'blow'; handId: number; count: number; pos: [number, number]; vel: [number, number]; ringRadius: number };
+  | { type: 'die'; handId: number };
 
 /** What the effect composites over: the camera (or a plate) texture and its cover-fit. */
 export interface Scene { tex: WebGLTexture; fit: CoverFit }

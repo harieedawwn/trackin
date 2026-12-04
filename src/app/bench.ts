@@ -1,7 +1,7 @@
 // Auto inference-mode choice: pure decision + numbers (the driver measures, this decides).
 export const BENCH = {
   /** Each backend runs at least this long and for at least this many results (first one is warm-up, ignored). */
-  phaseMs: 1500, minResults: 4, maxPhaseMs: 8000,
+  phaseMs: 900, minResults: 4, maxPhaseMs: 6000,
   /** Tracking fps must reach this fraction of the camera fps for a backend to qualify. */
   minFpsRatio: 0.9,
 };

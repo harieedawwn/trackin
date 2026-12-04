@@ -7,21 +7,38 @@ import { toRawHands } from './hand-convert';
 let lm: HandLandmarker | null = null;
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
+const CDN_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
 let loaderSrc = '';
 /** Module workers have no importScripts, so the wasm loader never sets self.ModuleFactory. Eval it as a classic script. */
-function primeLoader() { (0, eval)(loaderSrc); }
+function primeLoader() { if (loaderSrc) (0, eval)(loaderSrc); }
+
+async function loadModelBuffer(url: string): Promise<Uint8Array> {
+  const tryUrl = async (u: string) => {
+    const res = await fetch(u);
+    if (!res.ok) throw new Error('model HTTP ' + res.status);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html')) throw new Error('model returned HTML');
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength < 100_000 || buf[0] === 0x3c) throw new Error('invalid model payload');
+    return buf;
+  };
+  try { return await tryUrl(url); } catch { return await tryUrl(CDN_MODEL_URL); }
+}
 
 async function init(base: string) {
-  loaderSrc = await (await fetch(base + P.wasmPath + '/vision_wasm_internal.js')).text();
+  const loaderRes = await fetch(base + P.wasmPath + '/vision_wasm_internal.js');
+  if (loaderRes.ok) loaderSrc = await loaderRes.text();
   const vision = await FilesetResolver.forVisionTasks(base + P.wasmPath);
-  const res = await fetch(base + P.modelPath);
-  if (!res.ok) throw new Error('model HTTP ' + res.status);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  const mk = (d: 'GPU' | 'CPU') => { primeLoader(); return HandLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: 'VIDEO', numHands: P.numHands,
-    minHandDetectionConfidence: P.minDetectionConfidence, minHandPresenceConfidence: P.minPresenceConfidence,
-    minTrackingConfidence: P.minTrackingConfidence,
-  }); };
+  const buf = await loadModelBuffer(base + P.modelPath);
+  const mk = (d: 'GPU' | 'CPU') => {
+    primeLoader();
+    return HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetBuffer: buf.slice(), delegate: d }, runningMode: 'VIDEO', numHands: P.numHands,
+      minHandDetectionConfidence: P.minDetectionConfidence, minHandPresenceConfidence: P.minPresenceConfidence,
+      minTrackingConfidence: P.minTrackingConfidence,
+    });
+  };
   let delegate = 'GPU';
   try { lm = await mk('GPU'); } catch { lm = await mk('CPU'); delegate = 'CPU'; }
   ctx.postMessage({ type: 'ready', delegate });

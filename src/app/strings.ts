@@ -1,6 +1,7 @@
 // All UI text (Vietnamese). Code and comments stay English.
 export const S = {
   start: 'Bật camera',
+  chooseCam: 'Chọn camera',
   loading: 'Đang tải mô hình…',
   modelFail: 'Không tải được mô hình.',
   retry: 'Thử lại',
@@ -8,14 +9,28 @@ export const S = {
   noCamera: 'Không tìm thấy camera.',
   camBusy: 'Camera đang được ứng dụng khác dùng.',
   noWebgl: 'Trình duyệt này chưa hỗ trợ hiệu ứng.',
-  switchCam: 'Đổi camera',
+  switchCam: 'Chọn camera',
   brand: 'trackin',
   effectPicker: 'Hiệu ứng',
-  effects: { fire: 'Lửa', bubble: 'Bong bóng' } as Record<string, string>,
+  effects: { fire: 'Lửa' } as Record<string, string>,
   loadingPct: 'Đang tải mô hình…',
-  hud: { settings: 'Cài đặt', soundOn: 'Bật âm thanh', soundOff: 'Tắt âm thanh', close: 'Đóng' },
+  hud: { settings: 'Cài đặt', soundOn: 'Bật âm thanh', soundOff: 'Tắt âm thanh', close: 'Đóng', camera: 'Chọn camera' },
+  cameraPicker: {
+    title: 'Chọn camera',
+    refresh: 'Quét lại',
+    reprompt: 'Đổi nguồn khác',
+    flip: 'Đổi trước / sau',
+    active: 'Đang dùng',
+    empty: 'Chưa tìm thấy camera nào. Hãy cắm webcam hoặc cấp quyền camera rồi bấm Quét lại.',
+    singleHint: 'Hiện chỉ thấy 1 camera. Nếu có camera khác (USB, điện thoại, camera ảo), hãy cắm/bật rồi bấm Quét lại hoặc bấm Đổi nguồn khác.',
+    switching: 'Đang đổi camera…',
+    failed: 'Không mở được camera này. Hãy thử chọn camera khác.',
+    startWithCam: 'Mở bằng camera này',
+  },
   settings: {
     title: 'Cài đặt', sound: 'Âm thanh', camera: 'Camera', cameraFront: 'Trước', cameraBack: 'Sau',
+    cameraChange: 'Đổi camera',
+    mirror: 'Lật gương', mirrorOpts: { auto: 'Tự động', on: 'Bật', off: 'Tắt' },
     quality: 'Chất lượng', qualityOpts: { auto: 'Tự động', high: 'Cao', medium: 'Vừa', low: 'Thấp' },
     skeleton: 'Hiện khung tay', smooth: 'Độ mượt', smoothOpts: { smooth: 'Mượt', balanced: 'Cân bằng', snappy: 'Nhạy' },
     debug: 'Gỡ lỗi',
@@ -45,7 +60,7 @@ export const S = {
     camPref: 'Ưu tiên', camPrefs: { smooth: 'Mượt', sharp: 'Nét' }, copyMetrics: 'Sao chép số đo',
     record: 'Ghi 5 giây', recording: 'Đang ghi…', download: 'Tải về', copy: 'Sao chép', copied: 'Đã chép',
     hand: 'Tay', noHand: 'Chưa thấy tay', open: 'Mở', coasting: 'giữ tạm', state: 'Trạng thái',
-    states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ', none: 'chưa có màng', ready: 'có màng', stroke: 'đang thổi', used: 'chờ nhúng lại' },
+    states: { idle: 'chờ', igniting: 'bắt lửa', burning: 'cháy', cooldown: 'nghỉ' },
   },
   stats: {
     camera: 'Camera', tracking: 'Tracking', render: 'Hiển thị', inference: 'Suy luận',
@@ -60,15 +75,6 @@ export const S = {
     audition: { title: 'Âm thanh', bed: 'Nền lửa', crackle: 'Lách tách', ignite: 'Bắt lửa', release: 'Phóng lửa', tap: 'Chạm nút', copy: 'Sao chép lựa chọn' },
     fps: 'khung/giây', sleeping: 'Đang nghỉ', noFire: 'Máy này chưa hỗ trợ lửa mô phỏng.',
     groups: { source: 'Nguồn lửa', combustion: 'Sự cháy', motion: 'Chuyển động', look: 'Hình ảnh', embers: 'Tàn lửa', release: 'Quả cầu lửa' },
-  },
-  bubble: {
-    groups: { film: 'Màng xà phòng', look: 'Hình ảnh', motion: 'Chuyển động' },
-    p: {
-      dMin: 'Màng mỏng nhất (nm)', dMax: 'Màng dày nhất (nm)', swirl: 'Tốc độ xoáy màu', swirlScale: 'Cỡ vân xoáy', drain: 'Chảy xuống đáy',
-      gain: 'Độ phản chiếu', env: 'Phản chiếu cảnh', highlight: 'Vệt sáng cửa sổ', rim: 'Viền màng', refract: 'Khúc xạ (px)',
-      lifeMin: 'Tuổi ngắn nhất (s)', lifeMax: 'Tuổi dài nhất (s)', sink: 'Rơi xuống', dragHalf: 'Lực cản không khí', wobble: 'Rung méo',
-      turb: 'Gió nhẹ', handVel: 'Theo tay',
-    } as Record<string, string>,
   },
   fire: {
     p: {

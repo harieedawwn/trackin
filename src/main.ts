@@ -11,9 +11,11 @@ import { startRun } from './app/run';
 import { createHud } from './app/hud';
 import { createSwitcher } from './app/switcher';
 import { createSheet } from './app/sheet';
+import { createCameraPicker } from './app/camera-picker';
 import { classify, renderError, type ErrKind } from './app/errors';
 import { holdAwake, releaseAwake } from './app/wakelock';
 import { audio } from './audio';
+import type { StartCameraOpts } from './camera/camera';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('gl'), video = $<HTMLVideoElement>('cam');
@@ -37,29 +39,52 @@ function show(id: string | null, fade = false) {
 // ---- static copy ----
 document.querySelectorAll<HTMLElement>('.wordmark, .brand').forEach((m) => { m.innerHTML = MARK + `<span>${S.brand}</span>`; });
 $('btn-start').textContent = S.start;
+$('btn-choose-cam').textContent = S.chooseCam;
 $('load-text').textContent = S.loading;
 audio.setEnabled(settings.get().sound);
 
-// ---- HUD + sheet ----
+// ---- HUD + sheet + camera picker ----
 createSwitcher($('switcher'), {
-  // Switching resets gestures and fades the old effect (stage.setEffect).
   onPick: (id) => { stage?.setEffect(id); audio.tap(); },
 });
+
+const camPicker = createCameraPicker({
+  getActive: () => (mode === 'camera' && run ? run.info : null),
+  onSelectDevice: async (deviceId) => {
+    settings.set('cameraId', deviceId);
+    if (mode === 'camera' && run) {
+      await run.selectDevice(deviceId);
+    } else {
+      await go({ deviceId });
+    }
+  },
+  onPromptOther: async () => {
+    if (mode === 'camera' && run) {
+      await run.promptOtherCamera();
+    } else {
+      settings.set('cameraId', '');
+      await go({ promptNew: true, deviceId: '' });
+    }
+  },
+});
+
 const hud = createHud({
-  openSettings: (from) => sheet.open(from),
-  switchCamera: () => { void run?.switchCamera().then(() => settings.set('camera', run!.facing)); },
+  openSettings: (from) => { camPicker.close(); sheet.open(from); },
+  openCameraPicker: (from) => { sheet.close(); camPicker.open(from); },
   soundChanged: (on) => { audio.setEnabled(on); sheet.setSoundChecked(on); if (on) audio.tap(); },
 });
+
 const sheet = createSheet({
-  canSwitchCamera: () => !$('btn-switch').hidden,
-  cameraMode: () => mode === 'camera',
-  onFacing: (f) => { void run?.setFacing(f); },
+  getCameraLabel: () => (mode === 'camera' && run ? run.info.label : S.settings.cameraChange),
+  openCameraPicker: (from) => camPicker.open(from),
+  onMirror: (m) => run?.setMirror(m),
   onQuality: (q) => stage?.setQuality(q),
   onSmooth: () => run?.setSmooth(),
   onSound: (on) => { audio.setEnabled(on); hud.paintSound(); if (on) audio.tap(); },
+  cameraMode: () => mode === 'camera',
 });
 
-// ---- stage (demo mode is the no-camera fallback only; nothing renders behind the start screen) ----
+// ---- stage ----
 try {
   stage = createStage(canvas, settings.get().effect);
   stage.setQuality(settings.get().quality);
@@ -69,7 +94,8 @@ try {
 }
 
 function fail(kind: ErrKind) {
-  demo?.stop(); run?.stop(); run = null; hud.hide(); releaseAwake();
+  demo?.stop(); void run?.stop(); run = null;
+  camPicker.close(); sheet.close(); hud.hide(); releaseAwake();
   mode = 'error';
   renderError(kind, { retry: () => { void go(); }, demo: () => enterDemo() });
   show('s-error');
@@ -78,26 +104,30 @@ function fail(kind: ErrKind) {
 function enterDemo() {
   if (!stage || !demo) return;
   mode = 'demo';
-  show(null, true); hud.setSwitchVisible(false); hud.show();
+  show(null, true);
+  hud.setSwitchVisible(true);
+  hud.show();
   demo.start(); void holdAwake();
 }
 
-async function go() {
+async function go(camOpts?: StartCameraOpts) {
   if (!stage || !demo) return;
   audio.unlock(); audio.tap();
+  demo.stop();
+  if (run) { await run.stop(); run = null; }
   mode = 'load';
   show('s-load', true);
   const bar = $('load-bar');
   bar.style.width = '0';
+  $('load-text').textContent = S.loading;
   try {
     run = await startRun(stage, video, (f) => {
       bar.style.width = Math.round(f * 100) + '%';
       $('load-text').textContent = `${S.loadingPct.replace('…', '')} ${Math.round(f * 100)}%`;
-    });
+    }, camOpts);
     mode = 'camera';
-    demo.stop();
-    hud.setSwitchVisible(false); hud.show();
-    void run.canSwitch.then((m) => { if (mode === 'camera') hud.setSwitchVisible(m); });
+    hud.setSwitchVisible(true);
+    hud.show();
     show(null, true);
     void holdAwake();
   } catch (e) {
@@ -107,6 +137,7 @@ async function go() {
 }
 
 $('btn-start').onclick = () => { void go(); };
+$('btn-choose-cam').onclick = () => { camPicker.open($('btn-choose-cam')); };
 
 // Tab hidden: demo/run loops pause themselves (run via Boot.onPause); audio and wake lock follow here.
 window.Boot?.onPause(() => { demo?.stop(); audio.suspend(); releaseAwake(); });
@@ -122,13 +153,16 @@ window.Boot?.onResume(() => {
   demo: () => demo?.pointer,
   effect: () => stage?.effectId,
   awake: () => stage?.fx.awake ?? false,
-  bubbles: () => (stage?.fx as { count?: number } | undefined)?.count ?? 0,
+  tier: () => stage?.gov.tier ?? 'low',
+  setTier: (t: 'high' | 'medium' | 'low') => stage?.setQuality(t),
   enterDemo,
+  openCameraPicker: () => camPicker.open($('btn-switch')),
   fail: (k: ErrKind) => fail(k),
 };
 
-// `?demo` opens demo mode directly (pointer-driven fire + HUD): used by device checks and soak tests.
-if (stage && new URLSearchParams(location.search).has('demo')) enterDemo();
+// `?demo` or `?autostart=1` opens pointer-driven fire + HUD directly.
+const qs = new URLSearchParams(location.search);
+if (stage && (qs.has('demo') || qs.get('autostart') === '1')) enterDemo();
 
 // Offline support: the service worker is generated only by `vite build` (dist/sw.js), so it is skipped in dev.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

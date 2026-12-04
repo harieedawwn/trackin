@@ -35,9 +35,6 @@ export const AUDIO = {
     { clickHp: 3500, bodyHz: 190, drop: 0.12, decay: 0.05, gain: 0.45 },
     { clickHp: 2600, bodyHz: 130, drop: 0.18, decay: 0.09, gain: 0.55 },
   ] as TapV[],
-  /** Bubble sounds (docs/spec/bubble.md#sound): quiet pop click + tone, soft breath on a blow. */
-  pop: { clickMs: 4, hpLo: 2000, hpHi: 4000, toneHz: 700, toneJitter: 0.1, toneMs: 15, gain: 0.12, minGapMs: 40 },
-  blow: { lpLo: 400, lpHi: 2200, durLo: 0.15, durHi: 0.3, gain: 0.14 },
   /** Scheduling horizon for the crackle Poisson process (s). */
   crackleAhead: 0.12,
   tapPitchJitter: 0.03,

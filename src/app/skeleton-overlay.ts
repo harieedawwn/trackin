@@ -41,7 +41,7 @@ export function createSkeletonOverlay(gl: WebGL2RenderingContext) {
   };
 
   /** hands: 21*3 arrays in screen px (filtered). `raw`: the unfiltered detections, drawn as small dots to see the trail. */
-  return (hands: Float32Array[], w: number, h: number, dpr: number, raw?: Float32Array[]) => {
+  const draw = (hands: Float32Array[], w: number, h: number, dpr: number, raw?: Float32Array[]) => {
     const n = Math.min(hands.length, 2);
     if (!n) return;
     fill(hands, n, dpr);
@@ -66,4 +66,6 @@ export function createSkeletonOverlay(gl: WebGL2RenderingContext) {
     }
     gl.disable(gl.BLEND);
   };
+  draw.dispose = () => { gl.deleteProgram(prog); gl.deleteVertexArray(vao); gl.deleteBuffer(buf); gl.deleteBuffer(idx); };
+  return draw;
 }

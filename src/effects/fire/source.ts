@@ -38,10 +38,10 @@ export function createSources() {
   function onGesture(e: GestureEvent, p: FireParams, short: number) {
     const s = byHand(e.handId);
     if (e.type === 'ignite') {
-      if (s) { s.want = 1; return; }
+      if (s) { s.want = 1; s.burst += 12; return; }
       if (list.length >= K.maxSources) list.shift();
       list.push({ id: e.handId, free: false, life: 0, want: 1, oT: 0, o: 0, age: 0,
-        seg: [0, 0, 0, 0], scalePx: 0, vel: [0, 0], fuel: 1, boost: 0, burst: 0 });
+        seg: [0, 0, 0, 0], scalePx: 0, vel: [0, 0], fuel: 1, boost: 0.22, burst: 18 });
     } else if (e.type === 'intensity') {
       if (s) s.oT = Math.min(1, Math.max(0, e.o));
     } else if (e.type === 'die') {
@@ -54,7 +54,7 @@ export function createSources() {
       const sp = Math.hypot(vx, vy);
       if (sp < 0.05) { vx = 0; vy = p.relSpeed; }
       vx *= 0.35; vy = Math.max(vy, K.releaseMinUp);
-      const n = Math.hypot(vx, vy), want = Math.min(0.9, Math.max(0.4, Math.max(sp, p.relSpeed)));
+      const n = Math.hypot(vx, vy), want = Math.min(0.95, Math.max(0.45, Math.max(sp, p.relSpeed)));
       const [x, y] = e.pos;
       list[i] = { ...s, id: freeIds++, free: true, want: 0, age: 0,
         seg: [x, y, x, y], vel: [vx / n * want * short, -vy / n * want * short],
@@ -74,13 +74,14 @@ export function createSources() {
         const h = f.hands.find((x) => x.id === s.id);
         if (h) {
           if (s.scalePx > 0 && dt > 0) {
-            const k = Math.min(1, dt / 0.06);
+            const k = Math.min(1, dt / 0.042);
             const mx = (h.seg[0] + h.seg[2] - s.seg[0] - s.seg[2]) / 2 / dt;
             const my = (h.seg[1] + h.seg[3] - s.seg[1] - s.seg[3]) / 2 / dt;
             s.vel = [lerp(s.vel[0], mx, k), lerp(s.vel[1], my, k)];
           }
           s.seg = [...h.seg]; s.scalePx = h.scalePx;
         }
+        s.boost *= Math.exp(-dt / 0.12);
         const rate = s.want > s.life ? 1 / p.birth : 1 / p.fade;
         s.life = s.want > s.life ? Math.min(s.want, s.life + rate * dt) : Math.max(s.want, s.life - rate * dt);
         s.o += (s.oT - s.o) * Math.min(1, dt / p.openTau);

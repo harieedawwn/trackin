@@ -23,8 +23,8 @@ void main(){
   float grain = fbm(vec2(tp.x * 1.5, tp.y * 40.0)) * 0.6 + fbm(tp * vec2(0.8, 9.0)) * 0.4;
   vec3 table = mix(vec3(0.035, 0.022, 0.014), vec3(0.075, 0.048, 0.03), grain);
   table *= 0.65 + 0.35 * smoothstep(-0.9, 0.0, y);
-  vec3 c = y > 0.0 ? wall : table;
-  c += vec3(0.03, 0.025, 0.02) * exp(-abs(y) * 120.0);                      // table edge highlight
+  vec3 c = mix(table, wall, smoothstep(-0.06, 0.06, y));
+  c += vec3(0.012, 0.010, 0.008) * exp(-abs(y) * 24.0);
   c *= 1.0 - 0.45 * dot(p * 0.9, p * 0.9);                                  // lens vignette
   c += (h(px) - 0.5) * 0.012;                                               // film grain
   o = vec4(max(c, 0.0), 1.0);

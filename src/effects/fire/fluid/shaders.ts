@@ -52,19 +52,19 @@ void main(){
   o = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
 }`;
 
-/** Vorticity confinement, masked by heat so cold smoke stays lazy and flame tongues curl. */
+/** Vorticity confinement, masked by heat and normalized by sim grid scale for identical curls across all tiers/devices. */
 export const VORTICITY = H + `
 uniform sampler2D uVelocity, uCurl, uScalars;
-uniform float uCurlK, uDt, uAmb;
+uniform float uCurlK, uDt, uAmb, uSimScale;
 void main(){
   float L = texture(uCurl, vL).x, R = texture(uCurl, vR).x;
   float T = texture(uCurl, vT).x, B = texture(uCurl, vB).x, C = texture(uCurl, vUv).x;
   vec2 f = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
   f /= length(f) + 1e-4;
-  float heat = clamp((texture(uScalars, vUv).g - uAmb) * 1.5, 0.15, 1.0);
-  f *= uCurlK * C * heat; f.y = -f.y;
+  float heat = clamp((texture(uScalars, vUv).g - uAmb) * 1.6, 0.12, 1.0);
+  f *= uCurlK * uSimScale * C * heat; f.y = -f.y;
   vec2 v = texture(uVelocity, vUv).xy + f * uDt;
-  o = vec4(clamp(v, -20.0, 20.0), 0.0, 1.0);
+  o = vec4(clamp(v, -22.0, 22.0), 0.0, 1.0);
 }`;
 
 export const PRESSURE = H + `

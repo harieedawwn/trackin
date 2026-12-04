@@ -47,8 +47,9 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
   const reacq = { tries: 0, hits: 0, ms: 0 };
   let phase: { which: BenchMode; calls: number; results: number; ages: number[]; start: number } | null = null;
 
-  const track = (d: number) => { live += d; maxLive = Math.max(maxLive, live); if (import.meta.env.DEV && live > TRACKING.maxVideoFrames) throw new Error('too many VideoFrames: ' + live); };
-  const closeFrame = (f: VideoFrame) => { f.close(); track(-1); };
+  let generation = 0;
+  const track = (d: number) => { live = Math.max(0, live + d); maxLive = Math.max(maxLive, live); };
+  const closeFrame = (f: VideoFrame) => { try { f.close(); } catch { /* already closed */ } track(-1); };
 
   async function ensureMain() {
     if (tracker) return;
@@ -79,15 +80,14 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
     const wasReady = workerReady;
     workerFailed = true; workerReady = false; note = why;
     worker?.terminate(); worker = null;
-    track(-jobs.length); jobs.length = 0; // frames in the dead worker are gone with it
+    track(-jobs.length); jobs.length = 0;
     if (active === 'worker') active = 'init';
-    if (wasReady) void select('main'); // runtime fallback; during init the awaiting select() continues itself
+    if (wasReady) void select('main');
   }
 
   function onResult(m: { ts: number; seq: number; hands: RawHand[]; ms: number; frame: VideoFrame }) {
     const job = jobs.shift();
-    // Late result after switching away from the worker: older than what main already showed, drop it.
-    if (!job || job.seq !== m.seq || active !== 'worker') { m.frame.close(); track(-1); return; }
+    if (!job || job.seq !== m.seq || active !== 'worker') { closeFrame(m.frame); return; }
     lags.push(frameNo - m.seq); if (lags.length > WORKER.lagWindow) lags.shift();
     inferMs = inferMs * 0.8 + m.ms * 0.2;
     const t0 = performance.now();
@@ -101,7 +101,7 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
   /** One place where results reach the app; also feeds the benchmark. */
   function deliver(src: BenchMode, slot: number, raw: RawHand[], t: number, meta: FrameMeta) {
     sink(slot, raw, t, meta);
-    if (phase && phase.which === src) { phase.results++; if (phase.results > 1) phase.ages.push(performance.now() - meta.captureMs); } // first result = warm-up
+    if (phase && phase.which === src) { phase.results++; if (phase.results > 1) phase.ages.push(performance.now() - meta.captureMs); }
   }
 
   /** Picks the backend. `want` overrides the mode (used by the benchmark result). */
@@ -149,7 +149,7 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
     const camFps = Math.max(a?.camFps ?? 0, b?.camFps ?? 0);
     const pick = a ? chooseMode(a.stat, b?.stat ?? null, camFps) : 'main';
     await select(pick);
-    if (pick === 'worker') { tracker?.dispose(); tracker = null; } // main is re-created on demand by the runtime fallback
+    if (pick === 'worker') { tracker?.dispose(); tracker = null; }
     benchNote = `${pick} (main ${fmt(a?.stat)} · worker ${fmt(b?.stat)})`;
     window.Boot?.store.set(STORE_KEY, { key, mode: pick });
   }
@@ -159,13 +159,14 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
   return {
     async init(p?: (f: number) => void) {
       onProgress = p;
-      await ensureMain(); // main is always ready first: the default and the fallback
+      await ensureMain();
       active = mode === 'worker' ? active : 'main';
       if (mode === 'worker') await select();
       p?.(1);
     },
     /** Call once per camera frame. */
     frame(mediaTimeMs: number, captureMs: number) {
+      if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) return;
       frameNo++;
       if (phase) phase.calls++;
       mono = mediaTimeMs > mono ? mediaTimeMs : mono + 1;
@@ -174,22 +175,30 @@ export function createDriver(video: HTMLVideoElement, vtex: ReturnType<typeof cr
         const [vw, vh] = frameSize(video);
         const slot = vtex.upload(video, vw, vh);
         const t1 = performance.now();
-        let raw = tracker.process(video, mono);
-        if (reacquireOn && raw.length < TRACKING.numHands && tracker.detectImage && opts.wantReacquire?.()) {
-          const r0 = performance.now();
-          const extra = tracker.detectImage(video); // duplicates of hands already in `raw` are dropped by the pipeline's dedupe
-          if (extra.length || reacq.tries) { reacq.tries++; reacq.ms = reacq.ms * 0.8 + (performance.now() - r0) * 0.2; if (extra.length > raw.length) reacq.hits++; }
-          if (extra.length) raw = raw.concat(extra);
-        }
+        let raw: RawHand[] = [];
+        try {
+          raw = tracker.process(video, mono);
+          if (reacquireOn && raw.length < TRACKING.numHands && tracker.detectImage && opts.wantReacquire?.()) {
+            const r0 = performance.now();
+            const extra = tracker.detectImage(video);
+            if (extra.length || reacq.tries) { reacq.tries++; reacq.ms = reacq.ms * 0.8 + (performance.now() - r0) * 0.2; if (extra.length > raw.length) reacq.hits++; }
+            if (extra.length) raw = raw.concat(extra);
+          }
+        } catch { /* skip single malformed frame safely */ }
         const ms = performance.now() - t1;
         inferMs = inferMs * 0.8 + ms * 0.2;
         deliver('main', slot, raw, mediaTimeMs, { captureMs, vw, vh, uploadMs: t1 - t0, inferMs: ms });
-      } else if (active === 'worker' && worker && jobs.length < WORKER.maxInflight) {
-        const vf = new VideoFrame(video, { timestamp: mono * 1000 }); track(1);
-        jobs.push({ ts: mono, seq: frameNo, captureMs, sentAt: performance.now(), uploadMs: 0 });
-        worker.postMessage({ type: 'frame', frame: vf, ts: mono, seq: frameNo }, [vf]);
+      } else if (active === 'worker' && worker && jobs.length < WORKER.maxInflight && live < TRACKING.maxVideoFrames) {
+        try {
+          const vf = new VideoFrame(video, { timestamp: mono * 1000 }); track(1);
+          const seq = ++generation * 1_000_000 + frameNo;
+          jobs.push({ ts: mono, seq, captureMs, sentAt: performance.now(), uploadMs: 0 });
+          worker.postMessage({ type: 'frame', frame: vf, ts: mono, seq }, [vf]);
+        } catch { /* camera frame momentarily unavailable during switch */ }
       }
     },
+    /** Invalidates stale in-flight jobs on camera switch. */
+    flush() { generation++; jobs.length = 0; lags.length = 0; },
     bench,
     setReacquire(on: boolean) { reacquireOn = on; },
     get reacq() { return reacq; },

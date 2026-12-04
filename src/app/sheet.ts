@@ -2,6 +2,7 @@
 import { S } from './strings';
 import { ICON } from './icons';
 import { settings, type Settings } from './settings';
+import type { MirrorMode } from '../camera/camera';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -31,8 +32,9 @@ function labelled(label: string, ctl: HTMLElement, id: string) {
 }
 
 export interface SheetHooks {
-  canSwitchCamera(): boolean;
-  onFacing(f: Settings['camera']): void;
+  getCameraLabel(): string;
+  openCameraPicker(from: HTMLElement): void;
+  onMirror(m: MirrorMode): void;
   onQuality(q: Settings['quality']): void;
   onSmooth(): void;
   onSound(on: boolean): void;
@@ -46,34 +48,75 @@ export function createSheet(hooks: SheetHooks) {
   closeBtn.innerHTML = ICON.close; closeBtn.setAttribute('aria-label', S.hud.close);
   const st = S.settings, cur = settings.get();
   const rows: HTMLElement[] = [];
+
   const sound = toggle(st.sound, cur.sound, (v) => { settings.set('sound', v); hooks.onSound(v); }, 'sw-sound');
-  const cam = labelled(st.camera, seg<Settings['camera']>([['user', st.cameraFront], ['environment', st.cameraBack]], cur.camera, (v) => { settings.set('camera', v); hooks.onFacing(v); }), 'row-camera');
-  const quality = labelled(st.quality, seg<Settings['quality']>([['auto', st.qualityOpts.auto], ['high', st.qualityOpts.high], ['medium', st.qualityOpts.medium], ['low', st.qualityOpts.low]], cur.quality, (v) => { settings.set('quality', v); hooks.onQuality(v); }), 'row-quality');
+
+  const camBtn = document.createElement('button');
+  camBtn.type = 'button';
+  camBtn.id = 'btn-sheet-camera';
+  camBtn.className = 'quiet sheet-cam-btn';
+  camBtn.textContent = st.cameraChange;
+  camBtn.onclick = () => { close(); hooks.openCameraPicker(camBtn); };
+  const cam = labelled(st.camera, camBtn, 'row-camera');
+
+  const mirror = labelled(
+    st.mirror,
+    seg<MirrorMode>(
+      [['auto', st.mirrorOpts.auto], ['on', st.mirrorOpts.on], ['off', st.mirrorOpts.off]],
+      cur.mirror,
+      (v) => { settings.set('mirror', v); hooks.onMirror(v); },
+    ),
+    'row-mirror',
+  );
+
+  const quality = labelled(
+    st.quality,
+    seg<Settings['quality']>(
+      [['auto', st.qualityOpts.auto], ['high', st.qualityOpts.high], ['medium', st.qualityOpts.medium], ['low', st.qualityOpts.low]],
+      cur.quality,
+      (v) => { settings.set('quality', v); hooks.onQuality(v); },
+    ),
+    'row-quality',
+  );
+
   const skel = toggle(st.skeleton, cur.skeleton, (v) => settings.set('skeleton', v), 'sw-skeleton');
-  const smooth = labelled(st.smooth, seg<Settings['smooth']>([['smooth', st.smoothOpts.smooth], ['balanced', st.smoothOpts.balanced], ['snappy', st.smoothOpts.snappy]], cur.smooth, (v) => { settings.set('smooth', v); hooks.onSmooth(); }), 'row-smooth');
+  const smooth = labelled(
+    st.smooth,
+    seg<Settings['smooth']>(
+      [['smooth', st.smoothOpts.smooth], ['balanced', st.smoothOpts.balanced], ['snappy', st.smoothOpts.snappy]],
+      cur.smooth,
+      (v) => { settings.set('smooth', v); hooks.onSmooth(); },
+    ),
+    'row-smooth',
+  );
+
   const dbgRow = document.createElement('div'); dbgRow.className = 'row link';
   const dbg = document.createElement('button'); dbg.type = 'button'; dbg.id = 'dbg-toggle'; dbg.textContent = st.debug;
   dbg.setAttribute('aria-expanded', 'false');
   dbg.onclick = () => { const w = $('debug-wrap'); w.hidden = !w.hidden; dbg.setAttribute('aria-expanded', String(!w.hidden)); };
   dbgRow.append(dbg);
-  rows.push(sound.row, cam, quality, skel.row, smooth, dbgRow);
+
+  rows.push(sound.row, cam, mirror, quality, skel.row, smooth, dbgRow);
   body.prepend(...rows);
 
   let opener: HTMLElement | null = null;
   const isOpen = () => sheet.classList.contains('shown');
   function refresh() {
-    cam.hidden = !(hooks.canSwitchCamera() && hooks.cameraMode());
+    const label = hooks.getCameraLabel();
+    camBtn.textContent = label || st.cameraChange;
+    mirror.hidden = !hooks.cameraMode();
     skel.row.hidden = smooth.hidden = !hooks.cameraMode();
     dbgRow.hidden = !hooks.cameraMode();
     if (!hooks.cameraMode()) $('debug-wrap').hidden = true;
   }
+  sheet.tabIndex = -1;
   function open(from: HTMLElement) {
     if (isOpen()) return;
     opener = from; refresh();
     sheet.hidden = false; scrim.hidden = false;
-    void sheet.offsetWidth; // let the transition start from the hidden pose
+    void sheet.offsetWidth;
     sheet.classList.add('shown'); scrim.style.opacity = '1';
-    closeBtn.focus();
+    sheet.focus({ preventScroll: true });
   }
   function close() {
     if (!isOpen()) return;
@@ -85,7 +128,7 @@ export function createSheet(hooks: SheetHooks) {
   document.addEventListener('keydown', (e) => {
     if (!isOpen()) return;
     if (e.key === 'Escape') close();
-    else if (e.key === 'Tab') { // keep focus inside the dialog
+    else if (e.key === 'Tab') {
       const f = [...sheet.querySelectorAll<HTMLElement>('button,input,select')].filter((x) => !x.closest('[hidden]') && !(x as HTMLInputElement).disabled);
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
